@@ -19,6 +19,14 @@ export const ApplicationStatus = {
 export type ApplicationStatus = (typeof ApplicationStatus)[keyof typeof ApplicationStatus]
 
 
+export const AllocationStatus = {
+  ALLOCATED: 'ALLOCATED',
+  UNALLOCATED: 'UNALLOCATED'
+} as const
+
+export type AllocationStatus = (typeof AllocationStatus)[keyof typeof AllocationStatus]
+
+
 export const PaymentStatus = {
   PENDING: 'PENDING',
   SUCCEEDED: 'SUCCEEDED',

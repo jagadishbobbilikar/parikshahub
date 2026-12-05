@@ -10,6 +10,12 @@
  */
 export type * from './models/Candidate.js'
 export type * from './models/Application.js'
+export type * from './models/ExaminationDistrict.js'
+export type * from './models/ExaminationCentre.js'
+export type * from './models/ExamSession.js'
+export type * from './models/CentreSession.js'
+export type * from './models/ExamSeat.js'
+export type * from './models/ApplicationAllocation.js'
 export type * from './models/Payment.js'
 export type * from './models/PaymentEvent.js'
 export type * from './commonInputTypes.js'

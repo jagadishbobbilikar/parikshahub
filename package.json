@@ -12,6 +12,9 @@
 "scripts": {
   "test": "jest --runInBand",
   "test:scenario1": "jest --runInBand tests/payment-reconciliation.test.ts -t \"Scenario 1\"",
+  "test:scenario2": "jest --runInBand tests/allocation.service.test.ts tests/allocation-worker.test.ts",
+  "test:allocation:postgres": "tsx tests/allocation-postgres.integration.ts",
+  "allocation:run": "npm run start --workspace=allocation-worker",
   "build": "tsc --noEmit",
   "typecheck": "tsc --noEmit"
 }

@@ -53,6 +53,12 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   Candidate: 'Candidate',
   Application: 'Application',
+  ExaminationDistrict: 'ExaminationDistrict',
+  ExaminationCentre: 'ExaminationCentre',
+  ExamSession: 'ExamSession',
+  CentreSession: 'CentreSession',
+  ExamSeat: 'ExamSeat',
+  ApplicationAllocation: 'ApplicationAllocation',
   Payment: 'Payment',
   PaymentEvent: 'PaymentEvent'
 } as const
@@ -104,6 +110,66 @@ export const ApplicationScalarFieldEnum = {
 } as const
 
 export type ApplicationScalarFieldEnum = (typeof ApplicationScalarFieldEnum)[keyof typeof ApplicationScalarFieldEnum]
+
+
+export const ExaminationDistrictScalarFieldEnum = {
+  id: 'id',
+  name: 'name'
+} as const
+
+export type ExaminationDistrictScalarFieldEnum = (typeof ExaminationDistrictScalarFieldEnum)[keyof typeof ExaminationDistrictScalarFieldEnum]
+
+
+export const ExaminationCentreScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  districtId: 'districtId'
+} as const
+
+export type ExaminationCentreScalarFieldEnum = (typeof ExaminationCentreScalarFieldEnum)[keyof typeof ExaminationCentreScalarFieldEnum]
+
+
+export const ExamSessionScalarFieldEnum = {
+  id: 'id',
+  dayNumber: 'dayNumber',
+  shiftNumber: 'shiftNumber'
+} as const
+
+export type ExamSessionScalarFieldEnum = (typeof ExamSessionScalarFieldEnum)[keyof typeof ExamSessionScalarFieldEnum]
+
+
+export const CentreSessionScalarFieldEnum = {
+  id: 'id',
+  examinationCentreId: 'examinationCentreId',
+  examSessionId: 'examSessionId'
+} as const
+
+export type CentreSessionScalarFieldEnum = (typeof CentreSessionScalarFieldEnum)[keyof typeof CentreSessionScalarFieldEnum]
+
+
+export const ExamSeatScalarFieldEnum = {
+  id: 'id',
+  centreSessionId: 'centreSessionId',
+  seatNumber: 'seatNumber',
+  groundFloorCompatible: 'groundFloorCompatible',
+  scribeAvailable: 'scribeAvailable'
+} as const
+
+export type ExamSeatScalarFieldEnum = (typeof ExamSeatScalarFieldEnum)[keyof typeof ExamSeatScalarFieldEnum]
+
+
+export const ApplicationAllocationScalarFieldEnum = {
+  id: 'id',
+  applicationId: 'applicationId',
+  seatId: 'seatId',
+  status: 'status',
+  preferenceRank: 'preferenceRank',
+  failureReason: 'failureReason',
+  allocatedAt: 'allocatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ApplicationAllocationScalarFieldEnum = (typeof ApplicationAllocationScalarFieldEnum)[keyof typeof ApplicationAllocationScalarFieldEnum]
 
 
 export const PaymentScalarFieldEnum = {

@@ -248,6 +248,7 @@ export type ApplicationWhereInput = {
   feeWaiverEligible?: Prisma.BoolFilter<"Application"> | boolean
   candidate?: Prisma.XOR<Prisma.CandidateScalarRelationFilter, Prisma.CandidateWhereInput>
   payment?: Prisma.XOR<Prisma.PaymentNullableScalarRelationFilter, Prisma.PaymentWhereInput> | null
+  allocation?: Prisma.XOR<Prisma.ApplicationAllocationNullableScalarRelationFilter, Prisma.ApplicationAllocationWhereInput> | null
 }
 
 export type ApplicationOrderByWithRelationInput = {
@@ -266,6 +267,7 @@ export type ApplicationOrderByWithRelationInput = {
   feeWaiverEligible?: Prisma.SortOrder
   candidate?: Prisma.CandidateOrderByWithRelationInput
   payment?: Prisma.PaymentOrderByWithRelationInput
+  allocation?: Prisma.ApplicationAllocationOrderByWithRelationInput
 }
 
 export type ApplicationWhereUniqueInput = Prisma.AtLeast<{
@@ -287,6 +289,7 @@ export type ApplicationWhereUniqueInput = Prisma.AtLeast<{
   feeWaiverEligible?: Prisma.BoolFilter<"Application"> | boolean
   candidate?: Prisma.XOR<Prisma.CandidateScalarRelationFilter, Prisma.CandidateWhereInput>
   payment?: Prisma.XOR<Prisma.PaymentNullableScalarRelationFilter, Prisma.PaymentWhereInput> | null
+  allocation?: Prisma.XOR<Prisma.ApplicationAllocationNullableScalarRelationFilter, Prisma.ApplicationAllocationWhereInput> | null
 }, "id" | "applicationNumber" | "candidateId">
 
 export type ApplicationOrderByWithAggregationInput = {
@@ -342,6 +345,7 @@ export type ApplicationCreateInput = {
   feeWaiverEligible?: boolean
   candidate: Prisma.CandidateCreateNestedOneWithoutApplicationInput
   payment?: Prisma.PaymentCreateNestedOneWithoutApplicationInput
+  allocation?: Prisma.ApplicationAllocationCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationUncheckedCreateInput = {
@@ -359,6 +363,7 @@ export type ApplicationUncheckedCreateInput = {
   submittedAt?: Date | string | null
   feeWaiverEligible?: boolean
   payment?: Prisma.PaymentUncheckedCreateNestedOneWithoutApplicationInput
+  allocation?: Prisma.ApplicationAllocationUncheckedCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationUpdateInput = {
@@ -376,6 +381,7 @@ export type ApplicationUpdateInput = {
   feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   candidate?: Prisma.CandidateUpdateOneRequiredWithoutApplicationNestedInput
   payment?: Prisma.PaymentUpdateOneWithoutApplicationNestedInput
+  allocation?: Prisma.ApplicationAllocationUpdateOneWithoutApplicationNestedInput
 }
 
 export type ApplicationUncheckedUpdateInput = {
@@ -393,6 +399,7 @@ export type ApplicationUncheckedUpdateInput = {
   submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   payment?: Prisma.PaymentUncheckedUpdateOneWithoutApplicationNestedInput
+  allocation?: Prisma.ApplicationAllocationUncheckedUpdateOneWithoutApplicationNestedInput
 }
 
 export type ApplicationCreateManyInput = {
@@ -544,6 +551,20 @@ export type NullableDateTimeFieldUpdateOperationsInput = {
   set?: Date | string | null
 }
 
+export type ApplicationCreateNestedOneWithoutAllocationInput = {
+  create?: Prisma.XOR<Prisma.ApplicationCreateWithoutAllocationInput, Prisma.ApplicationUncheckedCreateWithoutAllocationInput>
+  connectOrCreate?: Prisma.ApplicationCreateOrConnectWithoutAllocationInput
+  connect?: Prisma.ApplicationWhereUniqueInput
+}
+
+export type ApplicationUpdateOneRequiredWithoutAllocationNestedInput = {
+  create?: Prisma.XOR<Prisma.ApplicationCreateWithoutAllocationInput, Prisma.ApplicationUncheckedCreateWithoutAllocationInput>
+  connectOrCreate?: Prisma.ApplicationCreateOrConnectWithoutAllocationInput
+  upsert?: Prisma.ApplicationUpsertWithoutAllocationInput
+  connect?: Prisma.ApplicationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ApplicationUpdateToOneWithWhereWithoutAllocationInput, Prisma.ApplicationUpdateWithoutAllocationInput>, Prisma.ApplicationUncheckedUpdateWithoutAllocationInput>
+}
+
 export type ApplicationCreateNestedOneWithoutPaymentInput = {
   create?: Prisma.XOR<Prisma.ApplicationCreateWithoutPaymentInput, Prisma.ApplicationUncheckedCreateWithoutPaymentInput>
   connectOrCreate?: Prisma.ApplicationCreateOrConnectWithoutPaymentInput
@@ -572,6 +593,7 @@ export type ApplicationCreateWithoutCandidateInput = {
   submittedAt?: Date | string | null
   feeWaiverEligible?: boolean
   payment?: Prisma.PaymentCreateNestedOneWithoutApplicationInput
+  allocation?: Prisma.ApplicationAllocationCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationUncheckedCreateWithoutCandidateInput = {
@@ -588,6 +610,7 @@ export type ApplicationUncheckedCreateWithoutCandidateInput = {
   submittedAt?: Date | string | null
   feeWaiverEligible?: boolean
   payment?: Prisma.PaymentUncheckedCreateNestedOneWithoutApplicationInput
+  allocation?: Prisma.ApplicationAllocationUncheckedCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationCreateOrConnectWithoutCandidateInput = {
@@ -620,11 +643,97 @@ export type ApplicationUpdateWithoutCandidateInput = {
   submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   payment?: Prisma.PaymentUpdateOneWithoutApplicationNestedInput
+  allocation?: Prisma.ApplicationAllocationUpdateOneWithoutApplicationNestedInput
 }
 
 export type ApplicationUncheckedUpdateWithoutCandidateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   applicationNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference1?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference2?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference3?: Prisma.StringFieldUpdateOperationsInput | string
+  requiresGroundFloor?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requiresScribe?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  status?: Prisma.EnumApplicationStatusFieldUpdateOperationsInput | $Enums.ApplicationStatus
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  payment?: Prisma.PaymentUncheckedUpdateOneWithoutApplicationNestedInput
+  allocation?: Prisma.ApplicationAllocationUncheckedUpdateOneWithoutApplicationNestedInput
+}
+
+export type ApplicationCreateWithoutAllocationInput = {
+  id?: string
+  applicationNumber: string
+  districtPreference1: string
+  districtPreference2: string
+  districtPreference3: string
+  requiresGroundFloor?: boolean
+  requiresScribe?: boolean
+  status?: $Enums.ApplicationStatus
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  submittedAt?: Date | string | null
+  feeWaiverEligible?: boolean
+  candidate: Prisma.CandidateCreateNestedOneWithoutApplicationInput
+  payment?: Prisma.PaymentCreateNestedOneWithoutApplicationInput
+}
+
+export type ApplicationUncheckedCreateWithoutAllocationInput = {
+  id?: string
+  applicationNumber: string
+  candidateId: string
+  districtPreference1: string
+  districtPreference2: string
+  districtPreference3: string
+  requiresGroundFloor?: boolean
+  requiresScribe?: boolean
+  status?: $Enums.ApplicationStatus
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  submittedAt?: Date | string | null
+  feeWaiverEligible?: boolean
+  payment?: Prisma.PaymentUncheckedCreateNestedOneWithoutApplicationInput
+}
+
+export type ApplicationCreateOrConnectWithoutAllocationInput = {
+  where: Prisma.ApplicationWhereUniqueInput
+  create: Prisma.XOR<Prisma.ApplicationCreateWithoutAllocationInput, Prisma.ApplicationUncheckedCreateWithoutAllocationInput>
+}
+
+export type ApplicationUpsertWithoutAllocationInput = {
+  update: Prisma.XOR<Prisma.ApplicationUpdateWithoutAllocationInput, Prisma.ApplicationUncheckedUpdateWithoutAllocationInput>
+  create: Prisma.XOR<Prisma.ApplicationCreateWithoutAllocationInput, Prisma.ApplicationUncheckedCreateWithoutAllocationInput>
+  where?: Prisma.ApplicationWhereInput
+}
+
+export type ApplicationUpdateToOneWithWhereWithoutAllocationInput = {
+  where?: Prisma.ApplicationWhereInput
+  data: Prisma.XOR<Prisma.ApplicationUpdateWithoutAllocationInput, Prisma.ApplicationUncheckedUpdateWithoutAllocationInput>
+}
+
+export type ApplicationUpdateWithoutAllocationInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  applicationNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference1?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference2?: Prisma.StringFieldUpdateOperationsInput | string
+  districtPreference3?: Prisma.StringFieldUpdateOperationsInput | string
+  requiresGroundFloor?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requiresScribe?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  status?: Prisma.EnumApplicationStatusFieldUpdateOperationsInput | $Enums.ApplicationStatus
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  candidate?: Prisma.CandidateUpdateOneRequiredWithoutApplicationNestedInput
+  payment?: Prisma.PaymentUpdateOneWithoutApplicationNestedInput
+}
+
+export type ApplicationUncheckedUpdateWithoutAllocationInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  applicationNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  candidateId?: Prisma.StringFieldUpdateOperationsInput | string
   districtPreference1?: Prisma.StringFieldUpdateOperationsInput | string
   districtPreference2?: Prisma.StringFieldUpdateOperationsInput | string
   districtPreference3?: Prisma.StringFieldUpdateOperationsInput | string
@@ -652,6 +761,7 @@ export type ApplicationCreateWithoutPaymentInput = {
   submittedAt?: Date | string | null
   feeWaiverEligible?: boolean
   candidate: Prisma.CandidateCreateNestedOneWithoutApplicationInput
+  allocation?: Prisma.ApplicationAllocationCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationUncheckedCreateWithoutPaymentInput = {
@@ -668,6 +778,7 @@ export type ApplicationUncheckedCreateWithoutPaymentInput = {
   updatedAt?: Date | string
   submittedAt?: Date | string | null
   feeWaiverEligible?: boolean
+  allocation?: Prisma.ApplicationAllocationUncheckedCreateNestedOneWithoutApplicationInput
 }
 
 export type ApplicationCreateOrConnectWithoutPaymentInput = {
@@ -700,6 +811,7 @@ export type ApplicationUpdateWithoutPaymentInput = {
   submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   candidate?: Prisma.CandidateUpdateOneRequiredWithoutApplicationNestedInput
+  allocation?: Prisma.ApplicationAllocationUpdateOneWithoutApplicationNestedInput
 }
 
 export type ApplicationUncheckedUpdateWithoutPaymentInput = {
@@ -716,6 +828,7 @@ export type ApplicationUncheckedUpdateWithoutPaymentInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   submittedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   feeWaiverEligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  allocation?: Prisma.ApplicationAllocationUncheckedUpdateOneWithoutApplicationNestedInput
 }
 
 
@@ -736,6 +849,7 @@ export type ApplicationSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   feeWaiverEligible?: boolean
   candidate?: boolean | Prisma.CandidateDefaultArgs<ExtArgs>
   payment?: boolean | Prisma.Application$paymentArgs<ExtArgs>
+  allocation?: boolean | Prisma.Application$allocationArgs<ExtArgs>
 }, ExtArgs["result"]["application"]>
 
 export type ApplicationSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -792,6 +906,7 @@ export type ApplicationOmit<ExtArgs extends runtime.Types.Extensions.InternalArg
 export type ApplicationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   candidate?: boolean | Prisma.CandidateDefaultArgs<ExtArgs>
   payment?: boolean | Prisma.Application$paymentArgs<ExtArgs>
+  allocation?: boolean | Prisma.Application$allocationArgs<ExtArgs>
 }
 export type ApplicationIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   candidate?: boolean | Prisma.CandidateDefaultArgs<ExtArgs>
@@ -805,6 +920,7 @@ export type $ApplicationPayload<ExtArgs extends runtime.Types.Extensions.Interna
   objects: {
     candidate: Prisma.$CandidatePayload<ExtArgs>
     payment: Prisma.$PaymentPayload<ExtArgs> | null
+    allocation: Prisma.$ApplicationAllocationPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1216,6 +1332,7 @@ export interface Prisma__ApplicationClient<T, Null = never, ExtArgs extends runt
   readonly [Symbol.toStringTag]: "PrismaPromise"
   candidate<T extends Prisma.CandidateDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.CandidateDefaultArgs<ExtArgs>>): Prisma.Prisma__CandidateClient<runtime.Types.Result.GetResult<Prisma.$CandidatePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   payment<T extends Prisma.Application$paymentArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Application$paymentArgs<ExtArgs>>): Prisma.Prisma__PaymentClient<runtime.Types.Result.GetResult<Prisma.$PaymentPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  allocation<T extends Prisma.Application$allocationArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Application$allocationArgs<ExtArgs>>): Prisma.Prisma__ApplicationAllocationClient<runtime.Types.Result.GetResult<Prisma.$ApplicationAllocationPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1675,6 +1792,25 @@ export type Application$paymentArgs<ExtArgs extends runtime.Types.Extensions.Int
    */
   include?: Prisma.PaymentInclude<ExtArgs> | null
   where?: Prisma.PaymentWhereInput
+}
+
+/**
+ * Application.allocation
+ */
+export type Application$allocationArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ApplicationAllocation
+   */
+  select?: Prisma.ApplicationAllocationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ApplicationAllocation
+   */
+  omit?: Prisma.ApplicationAllocationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ApplicationAllocationInclude<ExtArgs> | null
+  where?: Prisma.ApplicationAllocationWhereInput
 }
 
 /**

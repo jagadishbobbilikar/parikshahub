@@ -42,7 +42,81 @@ model Application {
   submittedAt          DateTime?
   feeWaiverEligible Boolean @default(false)
   payment            Payment?
+  allocation         ApplicationAllocation?
+
+  @@index([status, submittedAt, id])
 }
+
+model ExaminationDistrict {
+  id      String               @id @default(uuid())
+  name    String               @unique
+  centres ExaminationCentre[]
+}
+
+model ExaminationCentre {
+  id                  String               @id @default(uuid())
+  name                String
+  districtId          String
+  district            ExaminationDistrict  @relation(fields: [districtId], references: [id])
+  centreSessions      CentreSession[]
+
+  @@unique([districtId, name])
+  @@index([districtId, id])
+}
+
+model ExamSession {
+  id              String           @id @default(uuid())
+  dayNumber       Int
+  shiftNumber     Int
+  centreSessions  CentreSession[]
+
+  @@unique([dayNumber, shiftNumber])
+}
+
+model CentreSession {
+  id                    String               @id @default(uuid())
+  examinationCentreId    String
+  examSessionId          String
+  centre                 ExaminationCentre    @relation(fields: [examinationCentreId], references: [id])
+  session                ExamSession          @relation(fields: [examSessionId], references: [id])
+  seats                  ExamSeat[]
+
+  @@unique([examinationCentreId, examSessionId])
+}
+
+model ExamSeat {
+  id                    String             @id @default(uuid())
+  centreSessionId       String
+  seatNumber            Int
+  groundFloorCompatible Boolean            @default(false)
+  scribeAvailable       Boolean            @default(false)
+  centreSession         CentreSession      @relation(fields: [centreSessionId], references: [id])
+  allocation            ApplicationAllocation?
+
+  @@unique([centreSessionId, seatNumber])
+  @@index([centreSessionId, groundFloorCompatible, scribeAvailable, seatNumber])
+}
+
+enum AllocationStatus {
+  ALLOCATED
+  UNALLOCATED
+}
+
+model ApplicationAllocation {
+  id             String           @id @default(uuid())
+  applicationId  String           @unique
+  application    Application      @relation(fields: [applicationId], references: [id])
+  seatId         String?          @unique
+  seat           ExamSeat?        @relation(fields: [seatId], references: [id])
+  status         AllocationStatus
+  preferenceRank Int?
+  failureReason  String?
+  allocatedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@index([status])
+}
+
 enum PaymentStatus {
   PENDING
   SUCCEEDED

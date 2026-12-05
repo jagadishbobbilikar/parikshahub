@@ -13,12 +13,14 @@ if (!connectionString) {
 }
 
 // Create a PostgreSQL connection pool
-const pool = new Pool({
+export const pool = new Pool({
   connectionString,
 });
 
+const schema = new URL(connectionString).searchParams.get("schema") ?? "public";
+
 // Connect Prisma using the PostgreSQL adapter
-const adapter = new PrismaPg(pool);
+const adapter = new PrismaPg(pool, { schema });
 
 // Export one shared Prisma Client instance
 export const prisma = new PrismaClient({ adapter });
