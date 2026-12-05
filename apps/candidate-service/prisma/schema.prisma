@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Candidate {
+  id             String      @id @default(uuid())
+  fullName       String
+  email          String      @unique
+  mobile         String      @unique
+  dateOfBirth    DateTime
+  photoObjectKey String?
+  application    Application?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model Application {
+  id                   String            @id @default(uuid())
+  applicationNumber    String            @unique
+  candidateId          String            @unique
+  candidate            Candidate         @relation(fields: [candidateId], references: [id])
+  districtPreference1  String
+  districtPreference2  String
+  districtPreference3  String
+  requiresGroundFloor  Boolean           @default(false)
+  requiresScribe       Boolean           @default(false)
+  status               ApplicationStatus @default(DRAFT)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  submittedAt          DateTime?
+  feeWaiverEligible Boolean @default(false)
+  payment            Payment?
+}
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  WAIVED
+}
+
+
+model Payment {
+  id                String        @id @default(uuid())
+  applicationId     String        @unique
+  application       Application   @relation(fields: [applicationId], references: [id])
+
+  amountPaisa       Int
+  currency          String        @default("INR")
+  status            PaymentStatus @default(PENDING)
+
+  idempotencyKey    String        @unique
+  gatewayOrderId    String        @unique
+  gatewayPaymentId  String?       @unique
+
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  events            PaymentEvent[]
+}
+
+model PaymentEvent {
+  id              String   @id @default(uuid())
+  gatewayEventId  String   @unique
+  paymentId       String
+  payment         Payment  @relation(fields: [paymentId], references: [id])
+
+  eventType       String
+  payload         Json
+  receivedAt      DateTime @default(now())
+}
