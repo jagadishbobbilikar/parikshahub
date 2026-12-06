@@ -4,6 +4,10 @@ A distributed examination and recruitment management
 platform built as part of the Algohire Software Engineer
 Full Stack take-home assessment.
 
+## Walkthrough Video
+
+[Watch the final assessment walkthrough (2 minutes 55 seconds)](https://drive.google.com/file/d/1qL6fc2-bxSf11KpTA820Zmd8dcsYu9xq/view?usp=sharing)
+
 ## Technology Stack
 
 - React + Vite
@@ -38,7 +42,7 @@ candidates remain unverified.
 | --- | --- |
 | Public repository | [ParikshaHub on GitHub](https://github.com/jagadishbobbilikar/parikshahub) |
 | Deployment for review | Local execution and a walkthrough video per the candidate's email clarification from Algohire |
-| Walkthrough video, up to three minutes | Link pending |
+| Walkthrough video | [Watch on Google Drive (2:55)](https://drive.google.com/file/d/1qL6fc2-bxSf11KpTA820Zmd8dcsYu9xq/view?usp=sharing) |
 
 ## Documentation
 
