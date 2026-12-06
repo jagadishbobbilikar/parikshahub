@@ -4,7 +4,9 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
+  getGatewayCharges,
   getGatewayOrderStatus,
   setGatewayOrderStatus,
   simulateFailedPayment,
@@ -12,12 +14,44 @@ import {
   type GatewayPaymentStatus,
   type PaymentReference,
   type SimulationOptions,
+  type CallbackResponse,
 } from "./index";
 
-const ORDER_PATH = /^\/api\/gateway\/orders\/([^/]+)\/(status|simulate)$/;
+const ORDER_PATH = /^\/api\/gateway\/orders\/([^/]+)\/(status|simulate|fault|charges)$/;
 const MAX_BODY_BYTES = 16_384;
 
 class RequestError extends Error {}
+
+const createManualClock = () => {
+  let nowMs = 0;
+  let advancing = false;
+  const pending: Array<{ dueAtMs: number; deliver: () => Promise<CallbackResponse> }> = [];
+  return {
+    schedule(delayMs: number, deliver: () => Promise<CallbackResponse>) {
+      pending.push({ dueAtMs: nowMs + delayMs, deliver });
+      pending.sort((left, right) => left.dueAtMs - right.dueAtMs);
+    },
+    async advance(milliseconds: number) {
+      const target = nowMs + milliseconds;
+      if (advancing || !Number.isSafeInteger(target)) {
+        throw new RequestError("The manual clock cannot accept this advance");
+      }
+      advancing = true;
+      const deliveries = [];
+      try {
+        while (pending[0] && pending[0].dueAtMs <= target) {
+          const next = pending.shift()!;
+          nowMs = next.dueAtMs;
+          deliveries.push({ deliveredAtMs: nowMs, ...await next.deliver() });
+        }
+        nowMs = target;
+        return { nowMs, deliveries, pendingDeliveries: pending.length };
+      } finally {
+        advancing = false;
+      }
+    },
+  };
+};
 
 function sendJson(
   response: ServerResponse,
@@ -93,9 +127,17 @@ function validatePaymentReference(
 
 async function handleRequest(
   request: IncomingMessage,
-  response: ServerResponse
+  response: ServerResponse,
+  statusDelays: Map<string, number>,
+  clock?: ReturnType<typeof createManualClock>
 ): Promise<void> {
   const url = new URL(request.url ?? "/", "http://localhost");
+  if (clock && request.method === "POST" && url.pathname === "/api/gateway/clock/advance") {
+    const body = await readJsonBody(request);
+    const milliseconds = validateInteger(body.milliseconds, "milliseconds", 0);
+    sendJson(response, 200, await clock.advance(milliseconds));
+    return;
+  }
   const match = ORDER_PATH.exec(url.pathname);
 
   if (!match) {
@@ -112,8 +154,23 @@ async function handleRequest(
   }
 
   const action = match[2];
+  if (action === "charges" && request.method === "GET") {
+    sendJson(response, 200, { charges: getGatewayCharges(gatewayOrderId) });
+    return;
+  }
+  if (action === "fault" && request.method === "PUT") {
+    const body = await readJsonBody(request);
+    const milliseconds = validateInteger(body.statusDelayMs, "statusDelayMs", 0);
+    if (milliseconds > 60_000) throw new RequestError("statusDelayMs must be at most 60000");
+    if (milliseconds === 0) statusDelays.delete(gatewayOrderId);
+    else statusDelays.set(gatewayOrderId, milliseconds);
+    sendJson(response, 200, { statusDelayMs: milliseconds });
+    return;
+  }
   if (action === "status" && request.method === "GET") {
-    sendJson(response, 200, getGatewayOrderStatus(gatewayOrderId));
+    const milliseconds = statusDelays.get(gatewayOrderId);
+    if (milliseconds) await sleep(milliseconds);
+    if (!response.destroyed) sendJson(response, 200, getGatewayOrderStatus(gatewayOrderId));
     return;
   }
 
@@ -156,6 +213,7 @@ async function handleRequest(
     const body = await readJsonBody(request);
     const payment = validatePaymentReference(body, gatewayOrderId);
     const options: SimulationOptions = {
+      scheduleDelivery: clock?.schedule,
       delayMs:
         body.delayMs === undefined
           ? undefined
@@ -217,9 +275,11 @@ function validateDeliveryDelays(value: unknown): number[] {
   );
 }
 
-export const createGatewaySimulatorServer = () =>
-  createServer((request, response) => {
-    void handleRequest(request, response).catch((error: unknown) => {
+export const createGatewaySimulatorServer = ({ manualClock = false } = {}) => {
+  const statusDelays = new Map<string, number>();
+  const clock = manualClock ? createManualClock() : undefined;
+  return createServer((request, response) => {
+    void handleRequest(request, response, statusDelays, clock).catch((error: unknown) => {
       if (error instanceof RequestError) {
         sendJson(response, 400, { message: error.message });
         return;
@@ -229,6 +289,7 @@ export const createGatewaySimulatorServer = () =>
       sendJson(response, 502, { message: "Gateway simulation failed" });
     });
   });
+};
 
 if (require.main === module) {
   const portValue = process.env.PAYMENT_GATEWAY_SIMULATOR_PORT;

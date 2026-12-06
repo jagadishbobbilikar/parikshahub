@@ -1,7 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const CALLBACK_URL = "http://localhost:3001/api/payments/callback";
 const SIMULATOR_API_URL = (
   process.env.PAYMENT_GATEWAY_SIMULATOR_URL ??
   "http://localhost:3002/api/gateway/orders"
@@ -42,15 +41,27 @@ export interface SimulationOptions {
   delayMs?: number;
   deliveries?: number;
   deliveryDelaysMs?: number[];
+  scheduleDelivery?: (delayMs: number, deliver: () => Promise<CallbackResponse>) => void;
+}
+
+export interface CallbackResponse {
+  status: number;
+  body: string;
 }
 
 export interface SimulationResult {
   callback: GatewayCallback;
-  responses: Array<{ status: number; body: string }>;
+  responses: CallbackResponse[];
   scheduledDeliveries?: number;
 }
 
 const gatewayOrderStatuses = new Map<string, GatewayOrderStatus>();
+const successfulCharges = new Map<string, GatewayCallback>();
+
+export const getGatewayCharges = (gatewayOrderId: string): GatewayCallback[] => {
+  const charge = successfulCharges.get(gatewayOrderId);
+  return charge ? [{ ...charge }] : [];
+};
 
 export const getGatewayOrderStatus = (
   gatewayOrderId: string
@@ -164,8 +175,11 @@ async function sendCallback(
     .update(signedPayload)
     .digest("hex");
 
-  const response = await fetch(CALLBACK_URL, {
+  const callbackUrl = process.env.PAYMENT_GATEWAY_CALLBACK_URL ??
+    "http://localhost:3001/api/payments/callback";
+  const response = await fetch(callbackUrl, {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: {
       "content-type": "application/json",
       "x-gateway-signature": signature,
@@ -184,14 +198,13 @@ async function sendCallback(
 }
 
 function scheduleCallbackDelivery(
-  callback: GatewayCallback,
-  secret: string,
-  delayMs: number
+  delayMs: number,
+  deliver: () => Promise<CallbackResponse>
 ): void {
   setTimeout(() => {
-    void sendCallback(callback, secret).catch((error: unknown) => {
+    void deliver().catch((error: unknown) => {
       console.error(
-        `Scheduled gateway callback delivery failed for event ${callback.gatewayEventId} after ${delayMs}ms:`,
+        `Scheduled gateway callback delivery failed after ${delayMs}ms:`,
         error
       );
     });
@@ -207,7 +220,7 @@ async function simulatePayment(
     payment,
     options
   );
-  const callback: GatewayCallback = {
+  let callback: GatewayCallback = {
     gatewayEventId: randomUUID(),
     paymentId: payment.paymentId,
     gatewayOrderId: payment.gatewayOrderId,
@@ -226,13 +239,30 @@ async function simulatePayment(
     gatewayPaymentId: callback.gatewayPaymentId,
     amountPaisa: callback.amountPaisa,
   };
-  setGatewayOrderStatus(statusRecord);
+  if (!successfulCharges.has(payment.gatewayOrderId)) {
+    setGatewayOrderStatus(statusRecord);
+  }
 
   if (delayMs > 0) {
     await sleep(delayMs);
   }
 
-  setGatewayOrderStatus({ ...statusRecord, status: gatewayStatus });
+  if (eventType === "PAYMENT_SUCCEEDED") {
+    const prior = successfulCharges.get(payment.gatewayOrderId);
+    if (prior && (prior.paymentId !== payment.paymentId || prior.amountPaisa !== payment.amountPaisa)) {
+      throw new Error("The gateway order was already charged for a different payment reference");
+    }
+    callback = prior ?? callback;
+    successfulCharges.set(payment.gatewayOrderId, callback);
+  }
+  if (eventType === "PAYMENT_SUCCEEDED" || !successfulCharges.has(payment.gatewayOrderId)) {
+    setGatewayOrderStatus({
+      ...statusRecord,
+      status: gatewayStatus,
+      gatewayEventId: callback.gatewayEventId,
+      gatewayPaymentId: callback.gatewayPaymentId,
+    });
+  }
 
   const responses: SimulationResult["responses"] = [];
   if (deliveryDelaysMs) {
@@ -241,7 +271,8 @@ async function simulatePayment(
       if (deliveryDelayMs === 0) {
         responses.push(await sendCallback(callback, secret));
       } else {
-        scheduleCallbackDelivery(callback, secret, deliveryDelayMs);
+        const schedule = options.scheduleDelivery ?? scheduleCallbackDelivery;
+        schedule(deliveryDelayMs, () => sendCallback(callback, secret));
         scheduledDeliveries += 1;
       }
     }

@@ -1,0 +1,12 @@
+.git
+.agents
+.codex
+.aws
+**/node_modules
+**/.env
+**/.env.*
+**/dist
+**/coverage
+**/*.log
+**/*.dump
+docs/assement

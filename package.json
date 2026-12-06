@@ -9,13 +9,36 @@
     "workers/*",
     "packages/*"
   ],
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  },
 "scripts": {
   "test": "jest --runInBand",
+  "scenario:run": "tsx tools/scenario-runner.ts",
   "test:scenario1": "jest --runInBand tests/payment-reconciliation.test.ts -t \"Scenario 1\"",
+  "scenario1:run": "tsx tools/scenario1-runner.ts",
   "test:scenario2": "jest --runInBand tests/allocation.service.test.ts tests/allocation-worker.test.ts",
+  "test:scenario7": "jest --runInBand tests/scanning-upload.test.ts tests/scanning-repository.test.ts tests/scoring-worker.test.ts tests/scoring-outbox.test.ts tests/scanning-hub-simulator.test.ts",
+  "test:scenario10": "jest --runInBand tests/scenario10-marking.test.ts tests/scenario10-worker.test.ts tests/scenario10-service.test.ts tests/scenario10-admin-auth.test.ts tests/scoring-worker.test.ts",
   "test:allocation:postgres": "tsx tests/allocation-postgres.integration.ts",
   "allocation:run": "npm run start --workspace=allocation-worker",
-  "build": "tsc --noEmit",
+  "scoring:worker": "npm run start --workspace=scoring-worker",
+  "scanning:storage:init": "npm run scanning-storage:init --workspace=candidate-service",
+  "scanning:hub:create": "npm run scanning-hub:create --workspace=candidate-service --",
+  "scenario7:seed": "npm run scenario7:seed --workspace=candidate-service",
+  "scenario10:seed": "npm run scenario10:seed --workspace=candidate-service",
+  "scenario10:run": "tsx tools/scenario10-runner.ts",
+  "scenario7:run": "tsx tools/scanning-hub-simulator.ts",
+  "admit-cards:init-storage": "npm run object-storage:init --workspace=candidate-service",
+  "admit-cards:seed-photo": "npm run admit-card:seed-photo --workspace=candidate-service",
+  "admit-cards:enqueue": "npm run start --workspace=admit-card-worker -- enqueue",
+  "admit-cards:worker": "npm run start --workspace=admit-card-worker -- worker",
+  "admit-cards:retry": "npm run start --workspace=admit-card-worker -- retry",
+  "test:scenario4:integration": "tsx tests/admit-card-recovery.integration.ts",
+  "build": "tsc --noEmit && npm run build --workspace=frontend",
   "typecheck": "tsc --noEmit"
 }
 }

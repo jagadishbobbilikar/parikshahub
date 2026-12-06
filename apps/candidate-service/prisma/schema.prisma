@@ -12,85 +12,134 @@ enum ApplicationStatus {
   SUBMITTED
   APPROVED
   REJECTED
+  WITHDRAWN
+}
+
+enum AdmitCardStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+  INVALIDATED
+}
+
+enum AdmitCardGenerationRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+}
+
+enum UploadBatchStatus {
+  UPLOADING
+  UPLOAD_COMPLETE
+}
+
+enum AnswerSheetUploadStatus {
+  PENDING
+  UPLOADED
+}
+
+enum ScoringJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ScoringRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
 }
 
 model Candidate {
-  id             String      @id @default(uuid())
-  fullName       String
-  email          String      @unique
-  mobile         String      @unique
-  dateOfBirth    DateTime
-  photoObjectKey String?
-  application    Application?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  id                       String                  @id @default(uuid())
+  fullName                 String
+  email                    String                  @unique
+  mobile                   String                  @unique
+  dateOfBirth              DateTime
+  photoObjectKey           String?
+  admitCardAccessTokenHash String?                 @unique
+  application              Application?
+  answerSheets             AnswerSheet[]
+  scoringResultRevisions   ScoringResultRevision[]
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
 }
 
 model Application {
-  id                   String            @id @default(uuid())
-  applicationNumber    String            @unique
-  candidateId          String            @unique
-  candidate            Candidate         @relation(fields: [candidateId], references: [id])
-  districtPreference1  String
-  districtPreference2  String
-  districtPreference3  String
-  requiresGroundFloor  Boolean           @default(false)
-  requiresScribe       Boolean           @default(false)
-  status               ApplicationStatus @default(DRAFT)
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
-  submittedAt          DateTime?
-  feeWaiverEligible Boolean @default(false)
-  payment            Payment?
-  allocation         ApplicationAllocation?
+  id                  String                 @id @default(uuid())
+  applicationNumber   String                 @unique
+  candidateId         String                 @unique
+  candidate           Candidate              @relation(fields: [candidateId], references: [id])
+  districtPreference1 String
+  districtPreference2 String
+  districtPreference3 String
+  requiresGroundFloor Boolean                @default(false)
+  requiresScribe      Boolean                @default(false)
+  status              ApplicationStatus      @default(DRAFT)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  submittedAt         DateTime?
+  feeWaiverEligible   Boolean                @default(false)
+  payment             Payment?
+  allocation          ApplicationAllocation?
+  admitCards          AdmitCard[]
 
   @@index([status, submittedAt, id])
 }
 
 model ExaminationDistrict {
-  id      String               @id @default(uuid())
-  name    String               @unique
+  id      String              @id @default(uuid())
+  name    String              @unique
   centres ExaminationCentre[]
 }
 
 model ExaminationCentre {
-  id                  String               @id @default(uuid())
-  name                String
-  districtId          String
-  district            ExaminationDistrict  @relation(fields: [districtId], references: [id])
-  centreSessions      CentreSession[]
+  id             String              @id @default(uuid())
+  name           String
+  districtId     String
+  district       ExaminationDistrict @relation(fields: [districtId], references: [id])
+  centreSessions CentreSession[]
 
   @@unique([districtId, name])
   @@index([districtId, id])
 }
 
 model ExamSession {
-  id              String           @id @default(uuid())
-  dayNumber       Int
-  shiftNumber     Int
-  centreSessions  CentreSession[]
+  id                      String                        @id @default(uuid())
+  dayNumber               Int
+  shiftNumber             Int
+  centreSessions          CentreSession[]
+  uploadBatches           UploadBatch[]
+  answerSheets            AnswerSheet[]
+  answerKeyVersions       AnswerKeyVersion[]
+  normalizationStatistics ShiftNormalizationStatistic[]
+  scoringRuns             ScoringRun[]
 
   @@unique([dayNumber, shiftNumber])
 }
 
 model CentreSession {
-  id                    String               @id @default(uuid())
-  examinationCentreId    String
-  examSessionId          String
-  centre                 ExaminationCentre    @relation(fields: [examinationCentreId], references: [id])
-  session                ExamSession          @relation(fields: [examSessionId], references: [id])
-  seats                  ExamSeat[]
+  id                  String            @id @default(uuid())
+  examinationCentreId String
+  examSessionId       String
+  centre              ExaminationCentre @relation(fields: [examinationCentreId], references: [id])
+  session             ExamSession       @relation(fields: [examSessionId], references: [id])
+  seats               ExamSeat[]
 
   @@unique([examinationCentreId, examSessionId])
 }
 
 model ExamSeat {
-  id                    String             @id @default(uuid())
+  id                    String                 @id @default(uuid())
   centreSessionId       String
   seatNumber            Int
-  groundFloorCompatible Boolean            @default(false)
-  scribeAvailable       Boolean            @default(false)
-  centreSession         CentreSession      @relation(fields: [centreSessionId], references: [id])
+  groundFloorCompatible Boolean                @default(false)
+  scribeAvailable       Boolean                @default(false)
+  centreSession         CentreSession          @relation(fields: [centreSessionId], references: [id])
   allocation            ApplicationAllocation?
 
   @@unique([centreSessionId, seatNumber])
@@ -117,6 +166,291 @@ model ApplicationAllocation {
   @@index([status])
 }
 
+model AdmitCardGenerationRun {
+  id               String                       @id @default(uuid())
+  status           AdmitCardGenerationRunStatus @default(PENDING)
+  totalJobs        Int                          @default(0)
+  completedJobs    Int                          @default(0)
+  failedJobs       Int                          @default(0)
+  enqueueCompleted Boolean                      @default(false)
+  enqueueFailed    Boolean                      @default(false)
+  createdAt        DateTime                     @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  cards            AdmitCard[]
+}
+
+model AdmitCard {
+  id                String                 @id @default(uuid())
+  applicationId     String
+  application       Application            @relation(fields: [applicationId], references: [id])
+  generationRunId   String
+  generationRun     AdmitCardGenerationRun @relation(fields: [generationRunId], references: [id])
+  version           Int                    @default(1)
+  status            AdmitCardStatus        @default(PENDING)
+  isUrgent          Boolean                @default(false)
+  verificationToken String                 @unique
+  objectKey         String?                @unique
+  outputSha256      String?
+  outputSizeBytes   Int?
+  attemptCount      Int                    @default(0)
+  nextAttemptAt     DateTime?
+  leaseToken        String?
+  leaseExpiresAt    DateTime?
+  lastError         String?
+  generatedAt       DateTime?
+  invalidatedAt     DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  outboxEvents      AdmitCardOutboxEvent[]
+
+  @@unique([applicationId, version])
+  @@index([status, nextAttemptAt])
+  @@index([generationRunId, status])
+  @@index([status, leaseExpiresAt])
+}
+
+model AdmitCardOutboxEvent {
+  id             String    @id @default(uuid())
+  admitCardId    String
+  admitCard      AdmitCard @relation(fields: [admitCardId], references: [id])
+  eventType      String
+  payload        Json
+  availableAt    DateTime  @default(now())
+  attempts       Int       @default(0)
+  publishedAt    DateTime?
+  leaseToken     String?
+  leaseExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([publishedAt, availableAt])
+  @@index([leaseExpiresAt])
+}
+
+model ScanningHub {
+  id          String                  @id @default(uuid())
+  name        String                  @unique
+  tokenHash   String                  @unique
+  isActive    Boolean                 @default(true)
+  createdAt   DateTime                @default(now())
+  submissions UploadBatchSubmission[]
+}
+
+model UploadBatch {
+  id                 String                  @id @default(uuid())
+  examSessionId      String
+  examSession        ExamSession             @relation(fields: [examSessionId], references: [id])
+  manifestHash       String                  @unique
+  expectedSheetCount Int
+  status             UploadBatchStatus       @default(UPLOADING)
+  uploadCompletedAt  DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  sheets             UploadBatchSheet[]
+  submissions        UploadBatchSubmission[]
+
+  @@index([examSessionId, createdAt])
+}
+
+model UploadBatchSubmission {
+  id            String      @id @default(uuid())
+  uploadBatchId String
+  hubId         String
+  clientBatchId String
+  uploadBatch   UploadBatch @relation(fields: [uploadBatchId], references: [id])
+  hub           ScanningHub @relation(fields: [hubId], references: [id])
+  createdAt     DateTime    @default(now())
+
+  @@unique([hubId, clientBatchId])
+  @@index([uploadBatchId])
+}
+
+model AnswerSheet {
+  id              String                   @id @default(uuid())
+  logicalSheetId  String                   @unique
+  examSessionId   String
+  examSession     ExamSession              @relation(fields: [examSessionId], references: [id])
+  candidateId     String?
+  candidate       Candidate?               @relation(fields: [candidateId], references: [id])
+  answers         Json?
+  uploadStatus    AnswerSheetUploadStatus  @default(PENDING)
+  imageSha256     String?
+  objectKey       String?                  @unique
+  contentType     String?
+  sizeBytes       Int?
+  traceId         String                   @unique @default(uuid())
+  uploadedAt      DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  batchEntries    UploadBatchSheet[]
+  outboxEvents    AnswerSheetOutboxEvent[]
+  scoringJobs     ScoringJob[]
+  resultRevisions ScoringResultRevision[]
+
+  @@index([examSessionId, uploadStatus])
+  @@index([candidateId, examSessionId])
+}
+
+model UploadBatchSheet {
+  uploadBatchId String
+  answerSheetId String
+  uploadBatch   UploadBatch @relation(fields: [uploadBatchId], references: [id])
+  answerSheet   AnswerSheet @relation(fields: [answerSheetId], references: [id])
+
+  @@id([uploadBatchId, answerSheetId])
+  @@index([answerSheetId])
+}
+
+model AnswerSheetOutboxEvent {
+  id             String      @id @default(uuid())
+  answerSheetId  String
+  answerSheet    AnswerSheet @relation(fields: [answerSheetId], references: [id])
+  eventType      String
+  revision       Int         @default(1)
+  payload        Json
+  availableAt    DateTime    @default(now())
+  attempts       Int         @default(0)
+  publishedAt    DateTime?
+  leaseToken     String?
+  leaseExpiresAt DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@unique([answerSheetId, eventType, revision])
+  @@index([publishedAt, availableAt])
+  @@index([leaseExpiresAt])
+}
+
+model AnswerKeyVersion {
+  id                     String                  @id @default(uuid())
+  examSessionId          String
+  examSession            ExamSession             @relation(fields: [examSessionId], references: [id])
+  versionNumber          Int
+  parentVersionId        String?
+  parentVersion          AnswerKeyVersion?       @relation("AnswerKeyRevision", fields: [parentVersionId], references: [id])
+  childVersions          AnswerKeyVersion[]      @relation("AnswerKeyRevision")
+  revisionReason         String
+  revisionSummary        String
+  publishedAt            DateTime                @default(now())
+  questions              AnswerKeyQuestion[]
+  scoringJobs            ScoringJob[]
+  scoringRuns            ScoringRun[]
+  scoringResultRevisions ScoringResultRevision[]
+
+  @@unique([examSessionId, versionNumber])
+  @@index([examSessionId, publishedAt])
+}
+
+model AnswerKeyQuestion {
+  id                 String           @id @default(uuid())
+  answerKeyVersionId String
+  answerKeyVersion   AnswerKeyVersion @relation(fields: [answerKeyVersionId], references: [id])
+  questionNumber     Int
+  acceptedAnswers    String[]         @default([])
+  isDropped          Boolean          @default(false)
+
+  @@unique([answerKeyVersionId, questionNumber])
+}
+
+model NormalizationVersion {
+  id                       String                        @id @default(uuid())
+  versionNumber            Int                           @unique
+  overallMean              Decimal                       @db.Decimal(9, 4)
+  overallStandardDeviation Decimal                       @db.Decimal(9, 4)
+  reason                   String
+  createdAt                DateTime                      @default(now())
+  shiftStatistics          ShiftNormalizationStatistic[]
+  scoringJobs              ScoringJob[]
+  scoringRuns              ScoringRun[]
+  scoringResultRevisions   ScoringResultRevision[]
+}
+
+model ShiftNormalizationStatistic {
+  id                     String               @id @default(uuid())
+  normalizationVersionId String
+  normalizationVersion   NormalizationVersion @relation(fields: [normalizationVersionId], references: [id])
+  examSessionId          String
+  examSession            ExamSession          @relation(fields: [examSessionId], references: [id])
+  shiftMean              Decimal              @db.Decimal(9, 4)
+  shiftStandardDeviation Decimal              @db.Decimal(9, 4)
+
+  @@unique([normalizationVersionId, examSessionId])
+}
+
+model ScoringRun {
+  id                     String               @id @default(uuid())
+  examSessionId          String
+  examSession            ExamSession          @relation(fields: [examSessionId], references: [id])
+  answerKeyVersionId     String
+  answerKeyVersion       AnswerKeyVersion     @relation(fields: [answerKeyVersionId], references: [id])
+  normalizationVersionId String
+  normalizationVersion   NormalizationVersion @relation(fields: [normalizationVersionId], references: [id])
+  reason                 String
+  status                 ScoringRunStatus     @default(QUEUED)
+  totalJobs              Int                  @default(0)
+  skippedSheets          Int                  @default(0)
+  completedJobs          Int                  @default(0)
+  failedJobs             Int                  @default(0)
+  publishedAt            DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  jobs                   ScoringJob[]
+
+  @@unique([examSessionId, answerKeyVersionId, normalizationVersionId])
+  @@index([status, createdAt])
+}
+
+model ScoringJob {
+  id                     String                 @id @default(uuid())
+  answerSheetId          String
+  answerSheet            AnswerSheet            @relation(fields: [answerSheetId], references: [id])
+  revision               Int                    @default(1)
+  sourceImageSha256      String
+  answerKeyVersionId     String?
+  answerKeyVersion       AnswerKeyVersion?      @relation(fields: [answerKeyVersionId], references: [id])
+  normalizationVersionId String?
+  normalizationVersion   NormalizationVersion?  @relation(fields: [normalizationVersionId], references: [id])
+  scoringRunId           String?
+  scoringRun             ScoringRun?            @relation(fields: [scoringRunId], references: [id])
+  status                 ScoringJobStatus       @default(QUEUED)
+  rawMarks               Decimal?               @db.Decimal(8, 2)
+  normalizedMarks        Decimal?               @db.Decimal(8, 2)
+  wrongAnswerCount       Int                    @default(0)
+  blankAnswerCount       Int                    @default(0)
+  completedAt            DateTime?
+  resultRevision         ScoringResultRevision?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  @@unique([answerSheetId, revision])
+  @@index([status, createdAt])
+  @@index([scoringRunId, status])
+}
+
+model ScoringResultRevision {
+  id                     String               @id @default(uuid())
+  answerSheetId          String
+  answerSheet            AnswerSheet          @relation(fields: [answerSheetId], references: [id])
+  candidateId            String
+  candidate              Candidate            @relation(fields: [candidateId], references: [id])
+  scoringJobId           String               @unique
+  scoringJob             ScoringJob           @relation(fields: [scoringJobId], references: [id])
+  revision               Int
+  sourceImageSha256      String
+  answerKeyVersionId     String
+  answerKeyVersion       AnswerKeyVersion     @relation(fields: [answerKeyVersionId], references: [id])
+  normalizationVersionId String
+  normalizationVersion   NormalizationVersion @relation(fields: [normalizationVersionId], references: [id])
+  rawMarks               Decimal              @db.Decimal(8, 2)
+  normalizedMarks        Decimal              @db.Decimal(8, 2)
+  wrongAnswerCount       Int
+  blankAnswerCount       Int
+  reason                 String
+  createdAt              DateTime             @default(now())
+
+  @@unique([answerSheetId, revision])
+  @@index([candidateId, createdAt])
+}
+
 enum PaymentStatus {
   PENDING
   SUCCEEDED
@@ -124,34 +458,33 @@ enum PaymentStatus {
   WAIVED
 }
 
-
 model Payment {
-  id                String        @id @default(uuid())
-  applicationId     String        @unique
-  application       Application   @relation(fields: [applicationId], references: [id])
+  id            String      @id @default(uuid())
+  applicationId String      @unique
+  application   Application @relation(fields: [applicationId], references: [id])
 
-  amountPaisa       Int
-  currency          String        @default("INR")
-  status            PaymentStatus @default(PENDING)
+  amountPaisa Int
+  currency    String        @default("INR")
+  status      PaymentStatus @default(PENDING)
 
-  idempotencyKey    String        @unique
-  gatewayOrderId    String        @unique
-  gatewayPaymentId  String?       @unique
+  idempotencyKey   String  @unique
+  gatewayOrderId   String  @unique
+  gatewayPaymentId String? @unique
 
-  paidAt            DateTime?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  events            PaymentEvent[]
+  events PaymentEvent[]
 }
 
 model PaymentEvent {
-  id              String   @id @default(uuid())
-  gatewayEventId  String   @unique
-  paymentId       String
-  payment         Payment  @relation(fields: [paymentId], references: [id])
+  id             String  @id @default(uuid())
+  gatewayEventId String  @unique
+  paymentId      String
+  payment        Payment @relation(fields: [paymentId], references: [id])
 
-  eventType       String
-  payload         Json
-  receivedAt      DateTime @default(now())
+  eventType  String
+  payload    Json
+  receivedAt DateTime @default(now())
 }

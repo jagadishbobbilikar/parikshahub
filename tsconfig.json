@@ -19,6 +19,8 @@
     "workers/*/src/**/*.ts",
     "packages/*/src/**/*.ts",
     "simulators/*/src/**/*.ts",
+    "tools/**/*.ts",
+    "infrastructure/**/*.ts",
     "tests/**/*.ts"
   ],
   "exclude": [

@@ -1,0 +1,321 @@
+name: parikshahub-platform
+
+x-app: &app
+  image: parikshahub-platform-app:local
+  pull_policy: never
+  init: true
+  environment: &app-env
+    DATABASE_URL: postgresql://pariksha:${PH_DB_PASSWORD:-local-db-only}@postgres:5432/parikshahub?schema=public
+    RABBITMQ_URL: amqp://pariksha:${PH_RABBITMQ_PASSWORD:-local-broker-only}@rabbitmq:5672
+    REDIS_URL: redis://redis:6379
+    S3_ENDPOINT: http://object-storage:9000
+    S3_ACCESS_KEY: ${PH_S3_ACCESS_KEY:-local-storage}
+    S3_SECRET_KEY: ${PH_S3_SECRET_KEY:-local-storage-only}
+    CANDIDATE_PHOTOS_BUCKET: parikshahub-candidate-photos
+    ADMIT_CARDS_BUCKET: parikshahub-admit-cards
+    ANSWER_SHEETS_BUCKET: parikshahub-answer-sheets
+    GATEWAY_WEBHOOK_SECRET: ${PH_GATEWAY_WEBHOOK_SECRET:-local-gateway-only}
+    PAYMENT_GATEWAY_STATUS_URL: http://payment-gateway:3002/api/gateway/orders
+    PAYMENT_GATEWAY_CALLBACK_URL: http://candidate-service:3001/api/payments/callback
+    PUBLIC_API_BASE_URL: http://localhost:${PH_CANDIDATE_PORT:-13001}
+  depends_on:
+    platform-init:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+
+x-projection-postgres: &projection-postgres
+  image: postgres:16
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "projection", "-d", "projection"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-simulator: &simulator
+  <<: *app
+  command: ["node", "--import", "tsx", "simulators/delivery-server.ts"]
+  restart: unless-stopped
+  depends_on:
+    platform-init:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://localhost:3005/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pariksha
+      POSTGRES_PASSWORD: ${PH_DB_PASSWORD:-local-db-only}
+      POSTGRES_DB: parikshahub
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pariksha", "-d", "parikshahub"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  exam-postgres:
+    <<: *projection-postgres
+    environment:
+      POSTGRES_USER: projection
+      POSTGRES_PASSWORD: ${PH_EXAM_DB_PASSWORD:-local-exam-only}
+      POSTGRES_DB: projection
+    volumes:
+      - exam-data:/var/lib/postgresql/data
+
+  evaluation-postgres:
+    <<: *projection-postgres
+    environment:
+      POSTGRES_USER: projection
+      POSTGRES_PASSWORD: ${PH_EVALUATION_DB_PASSWORD:-local-evaluation-only}
+      POSTGRES_DB: projection
+    volumes:
+      - evaluation-data:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: pariksha
+      RABBITMQ_DEFAULT_PASS: ${PH_RABBITMQ_PASSWORD:-local-broker-only}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - redis-data:/data
+
+  object-storage:
+    image: pgsty/silo:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${PH_S3_ACCESS_KEY:-local-storage}
+      MINIO_ROOT_PASSWORD: ${PH_S3_SECRET_KEY:-local-storage-only}
+    volumes:
+      - object-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:9000/minio/health/live"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  platform-init:
+    <<: *app
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+    command: ["sh", "-ec", "npm exec --workspace=candidate-service -- prisma migrate deploy && node --import tsx infrastructure/initialize-platform.ts"]
+
+  candidate-service:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      SCENARIO10_ADMIN_TOKEN: ${PH_SCORING_ADMIN_TOKEN:-}
+      ENABLE_DEMO_PAYMENTS: ${PH_ENABLE_DEMO_PAYMENTS:-true}
+    ports:
+      - "127.0.0.1:${PH_CANDIDATE_PORT:-13001}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  frontend:
+    <<: *app
+    command: ["npm", "run", "preview", "--workspace=frontend", "--", "--host", "0.0.0.0", "--strictPort", "--configLoader", "runner"]
+    environment:
+      CANDIDATE_API_URL: http://candidate-service:3001
+    depends_on:
+      candidate-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PH_FRONTEND_PORT:-14173}:4173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  payment-gateway:
+    <<: *app
+    command: ["node", "--import", "tsx", "simulators/payment-gateway/src/server.ts"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PH_GATEWAY_PORT:-13002}:3002"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/api/gateway/orders/health/status').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  scoring-worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/scoring-worker/src/index.ts"]
+    restart: unless-stopped
+
+  exam-service:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/exam-service/src/server.ts"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://pariksha:${PH_RABBITMQ_PASSWORD:-local-broker-only}@rabbitmq:5672
+      PROJECTION_DATABASE_URL: postgresql://projection:${PH_EXAM_DB_PASSWORD:-local-exam-only}@exam-postgres:5432/projection
+    depends_on:
+      platform-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      exam-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PH_EXAM_PORT:-13003}:3003"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3003/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  evaluation-service:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/evaluation-service/src/server.ts"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://pariksha:${PH_RABBITMQ_PASSWORD:-local-broker-only}@rabbitmq:5672
+      PROJECTION_DATABASE_URL: postgresql://projection:${PH_EVALUATION_DB_PASSWORD:-local-evaluation-only}@evaluation-postgres:5432/projection
+    depends_on:
+      platform-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      evaluation-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PH_EVALUATION_PORT:-13004}:3004"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3004/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  sms-vendor:
+    <<: *simulator
+    environment:
+      SIMULATOR_KIND: sms
+      SIMULATOR_DATABASE: /simulator-data/receipts.sqlite
+      SIMULATOR_RATE_LIMIT: ${PH_SMS_RATE_LIMIT:-100}
+      SIMULATOR_DROP_PERCENT: ${PH_SMS_DROP_PERCENT:-2}
+      SIMULATOR_UNAVAILABLE: ${PH_SMS_UNAVAILABLE:-false}
+    volumes:
+      - sms-data:/simulator-data
+
+  whatsapp-vendor:
+    <<: *simulator
+    environment:
+      SIMULATOR_KIND: whatsapp
+      SIMULATOR_DATABASE: /simulator-data/receipts.sqlite
+      SIMULATOR_RECEIPT_DELAY_MS: ${PH_WHATSAPP_RECEIPT_DELAY_MS:-0}
+      SIMULATOR_UNAVAILABLE: ${PH_WHATSAPP_UNAVAILABLE:-false}
+    volumes:
+      - whatsapp-data:/simulator-data
+
+  department:
+    <<: *simulator
+    environment:
+      SIMULATOR_KIND: department
+      SIMULATOR_DATABASE: /simulator-data/receipts.sqlite
+      SIMULATOR_UNAVAILABLE: ${PH_DEPARTMENT_UNAVAILABLE:-false}
+      DEPARTMENT_WEBHOOK_SECRET: ${PH_DEPARTMENT_WEBHOOK_SECRET:-local-department-only}
+    volumes:
+      - department-data:/simulator-data
+
+  notification-worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/notification-worker/src/index.ts"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://pariksha:${PH_RABBITMQ_PASSWORD:-local-broker-only}@rabbitmq:5672
+      SMS_VENDOR_URL: http://sms-vendor:3005
+      WHATSAPP_VENDOR_URL: http://whatsapp-vendor:3005
+    depends_on:
+      platform-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      sms-vendor:
+        condition: service_healthy
+      whatsapp-vendor:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3006/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  admit-card-worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/admit-card-worker/src/index.ts", "worker"]
+    restart: unless-stopped
+
+  allocation-worker:
+    <<: *app
+    profiles: ["jobs"]
+    command: ["node", "--import", "tsx", "workers/allocation-worker/src/index.ts"]
+
+  scenario-runner:
+    <<: *app
+    profiles: ["tools"]
+    entrypoint: ["node", "--import", "tsx", "tools/scenario-runner.ts"]
+    command: ["all"]
+    environment:
+      <<: *app-env
+      DEPARTMENT_WEBHOOK_SECRET: ${PH_DEPARTMENT_WEBHOOK_SECRET:-local-department-only}
+
+  scanning-hub:
+    <<: *app
+    profiles: ["tools"]
+    environment:
+      <<: *app-env
+      SCANNING_HUB_URL: http://candidate-service:3001/api/scanning
+    entrypoint: ["node", "--import", "tsx", "tools/scanning-hub-simulator.ts"]
+    command: []
+    depends_on:
+      candidate-service:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  redis-data:
+  object-data:
+  exam-data:
+  evaluation-data:
+  sms-data:
+  whatsapp-data:
+  department-data:

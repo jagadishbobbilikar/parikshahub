@@ -6,11 +6,21 @@ interface CreateCandidateInput {
   email: string;
   mobile: string;
   dateOfBirth: Date;
+  admitCardAccessTokenHash: string;
 }
 
 export const createCandidate = (data: CreateCandidateInput) => {
   return prisma.candidate.create({
     data,
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      mobile: true,
+      dateOfBirth: true,
+      photoObjectKey: true,
+      createdAt: true,
+    },
   });
 };
 

@@ -34,6 +34,8 @@ The simulator exposes:
 
 - `GET /api/gateway/orders/:gatewayOrderId/status` — returns `PENDING`, `SUCCEEDED`, `FAILED`, or `UNKNOWN`.
 - `PUT /api/gateway/orders/:gatewayOrderId/status` — sets an in-memory status for testing. For `SUCCEEDED` or `FAILED`, include `paymentId` and `amountPaisa`; gateway event/payment IDs are generated if omitted.
+- `PUT /api/gateway/orders/:gatewayOrderId/fault` accepts `statusDelayMs`. Set it above the candidate service's five-second timeout to reproduce HTTP 504 on a status query. Set it to zero to clear the fault.
+- `GET /api/gateway/orders/:gatewayOrderId/charges` reports the simulated capture made by a successful simulation for that order. Callback deliveries reuse the capture and the event ID.
 - `POST /api/gateway/orders/:gatewayOrderId/simulate` — accepts `paymentId`, `amountPaisa`, `eventType`, and optional `delayMs`, `deliveries`, or `deliveryDelaysMs`; records the outcome and sends the signed callback.
 
 Unknown order IDs return `UNKNOWN`.
@@ -104,6 +106,11 @@ Invoke-RestMethod `
 ```
 
 The delayed callback reuses the original event ID and payload. A failed scheduled delivery is logged with its event ID; it is not automatically retried. Scheduled deliveries are in-memory and are lost if the simulator process exits or restarts.
+
+The local Scenario 1 runner enables manual-clock mode on its loopback
+simulator. It advances the clock with `POST /api/gateway/clock/advance` and
+`{ "milliseconds": 3600000 }` to verify the delayed delivery without waiting
+an hour. The standalone simulator uses real time.
 
 Query the simulator directly:
 

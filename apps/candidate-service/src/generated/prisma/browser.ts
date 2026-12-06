@@ -58,6 +58,86 @@ export type ExamSeat = Prisma.ExamSeatModel
  */
 export type ApplicationAllocation = Prisma.ApplicationAllocationModel
 /**
+ * Model AdmitCardGenerationRun
+ *
+ */
+export type AdmitCardGenerationRun = Prisma.AdmitCardGenerationRunModel
+/**
+ * Model AdmitCard
+ *
+ */
+export type AdmitCard = Prisma.AdmitCardModel
+/**
+ * Model AdmitCardOutboxEvent
+ *
+ */
+export type AdmitCardOutboxEvent = Prisma.AdmitCardOutboxEventModel
+/**
+ * Model ScanningHub
+ *
+ */
+export type ScanningHub = Prisma.ScanningHubModel
+/**
+ * Model UploadBatch
+ *
+ */
+export type UploadBatch = Prisma.UploadBatchModel
+/**
+ * Model UploadBatchSubmission
+ *
+ */
+export type UploadBatchSubmission = Prisma.UploadBatchSubmissionModel
+/**
+ * Model AnswerSheet
+ *
+ */
+export type AnswerSheet = Prisma.AnswerSheetModel
+/**
+ * Model UploadBatchSheet
+ *
+ */
+export type UploadBatchSheet = Prisma.UploadBatchSheetModel
+/**
+ * Model AnswerSheetOutboxEvent
+ *
+ */
+export type AnswerSheetOutboxEvent = Prisma.AnswerSheetOutboxEventModel
+/**
+ * Model AnswerKeyVersion
+ *
+ */
+export type AnswerKeyVersion = Prisma.AnswerKeyVersionModel
+/**
+ * Model AnswerKeyQuestion
+ *
+ */
+export type AnswerKeyQuestion = Prisma.AnswerKeyQuestionModel
+/**
+ * Model NormalizationVersion
+ *
+ */
+export type NormalizationVersion = Prisma.NormalizationVersionModel
+/**
+ * Model ShiftNormalizationStatistic
+ *
+ */
+export type ShiftNormalizationStatistic = Prisma.ShiftNormalizationStatisticModel
+/**
+ * Model ScoringRun
+ *
+ */
+export type ScoringRun = Prisma.ScoringRunModel
+/**
+ * Model ScoringJob
+ *
+ */
+export type ScoringJob = Prisma.ScoringJobModel
+/**
+ * Model ScoringResultRevision
+ *
+ */
+export type ScoringResultRevision = Prisma.ScoringResultRevisionModel
+/**
  * Model Payment
  *
  */

@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import {
+  getGatewayCharges,
   simulateFailedPayment,
   simulateSuccessfulPayment,
   type GatewayCallback,
@@ -85,5 +86,16 @@ describe("payment gateway simulator", () => {
     expect(successful.callback.gatewayPaymentId).not.toBe(
       failed.callback.gatewayPaymentId
     );
+  });
+
+  it("captures once when the same successful gateway order is retried", async () => {
+    const fetchMock = mockCallbackResponse();
+    const order = { ...payment, gatewayOrderId: "retry-success-test" };
+    const first = await simulateSuccessfulPayment(order);
+    const second = await simulateSuccessfulPayment(order);
+
+    expect(second.callback).toEqual(first.callback);
+    expect(getGatewayCharges(order.gatewayOrderId)).toEqual([first.callback]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

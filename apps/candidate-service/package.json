@@ -7,13 +7,21 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "tsx src/server.ts",
+    "object-storage:init": "tsx src/scripts/init-object-storage.ts",
+    "scanning-storage:init": "tsx src/scripts/init-scanning-storage.ts",
+    "scanning-hub:create": "tsx src/scripts/create-scanning-hub.ts",
+    "scenario7:seed": "tsx src/scripts/seed-scenario7.ts",
+    "scenario10:seed": "tsx src/scripts/seed-scenario10.ts",
+    "admit-card:seed-photo": "tsx src/scripts/seed-admit-card-photo.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.0.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "cors": "^2.8.6",
@@ -28,8 +36,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "tsx": "^4.23.15"
   },
   "overrides": {
     "tar": "8.0.2"
