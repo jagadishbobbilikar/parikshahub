@@ -1,4 +1,60 @@
-# Scenario 2: Examination Centre Allocation
+# ParikshaHub solution
+
+## Requirements and decisions
+
+The first deliverable is a working path from registration and fee payment
+to an assigned seat, a downloadable admit card, scanning, and a published
+revision history. The five mandatory scenarios take priority. Preserve
+seats, payments, sheet provenance and published history through retries,
+duplicate delivery and worker termination.
+
+| Decision | Conflict or trade-off | Current choice |
+| --- | --- | --- |
+| Payment confirmation | Callback and status query can disagree or arrive out of order. | A matching confirmed success is terminal. A timeout leaves the payment pending. Gateway event IDs deduplicate callbacks, and one fee payment belongs to each application. |
+| Allocation fairness | Early applicants compete with candidates who need limited accessible seats. | Process preference rank first, then submission time and application ID. Enforce accessibility and favor unrestricted seats for applicants without special requirements. |
+| Release and correctness | The board wants an exact release minute and no partially scored final key. | Require the complete current-version sheet set before manual publication. Scheduled and cross-shift publication remain open. |
+| Captured sheets | Hub retries and cross-hub copies can represent the same physical batch. | Canonicalize the logical manifest, scope submissions to hubs, verify raw bytes with SHA-256, and preserve an accepted object and scoring event per sheet revision. |
+| Notifications | SMS costs less, WhatsApp is more reliable, and receipts can be delayed. | Check receipts, switch channel on a silent SMS drop, keep stable per-channel delivery IDs, and retain failures for inspection. |
+| Service boundaries | The mandatory flows share identity and authoritative records. | Keep related writes in the candidate database. Separate exam and evaluation projections and independently scale scoring, PDF generation, and notification workers. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[React portal] --> C[Candidate API]
+    Gateway[Payment simulator] <-->|status and signed callback| C
+    Hub[Scanning CLI simulator] --> C
+    C --> DB[(Candidate PostgreSQL and outboxes)]
+    C --> S3[(Private Silo buckets)]
+    Allocation[One-shot allocation worker] --> DB
+    Cards[Admit-card worker] <--> DB
+    Cards --> S3
+    Scores[Scoring worker] <--> DB
+    Cards <--> MQ[RabbitMQ]
+    Scores <--> MQ
+    MQ --> Exam[Exam intake service]
+    Exam --> ExamDB[(Exam PostgreSQL)]
+    MQ --> Eval[Evaluation service]
+    Eval --> EvalDB[(Evaluation PostgreSQL and outbox)]
+    Eval --> MQ
+    MQ --> Notify[Notification worker]
+    Notify --> Vendors[SMS and WhatsApp simulators]
+    Dept[Signed department simulator]
+```
+
+The candidate service owns authoritative applicants, payments, seats, cards,
+scans, keys, scoring and publication state. Its workers share that domain
+store. Exam and evaluation consume broker messages and own separate
+PostgreSQL instances. Their aggregate views survive a scoring outage.
+Candidate detail still uses the candidate service. The department endpoint
+has signed verification tests and awaits a selection-event producer.
+
+RabbitMQ provides durable queues, publisher confirms, prefetch, priority,
+and dead letters. PostgreSQL outboxes commit state and pending events
+together. Consumers deduplicate messages replayed after a lost confirm.
+See [events.md](events.md) for contracts.
+
+## Scenario 2 allocation details
 
 The allocation worker processes `SUBMITTED` applications in preference-rank
 passes, then by `submittedAt` and application ID. Seat rows represent capacity;
@@ -125,3 +181,53 @@ The statistics helper pools raw marks across supplied cohorts, while live
 multi-shift orchestration still requires a board-provided normalization
 version. Scheduled publication, projection rebuild tooling, and full-scale
 load verification are outside the implemented scope.
+
+## Mandatory scenario evidence
+
+Run `docker compose run --rm --no-deps scenario-runner <number>` after
+starting the platform. Use `all` to run all five.
+
+| Scenario | Functional evidence | Coverage boundary |
+| --- | --- | --- |
+| 1 | Real HTTP 504, then one payment and one success event after an identical callback one simulated hour later. | Gateway and money are simulated. |
+| 2 | Isolated PostgreSQL fixture of 15 applicants checks preferences, time order, accessibility, capacity, and identical rerun. A separate 1,000-applicant workload assigned 962 unique seats. | 900,000 applicants and randomized concurrency sequences are untested. |
+| 4 | Real worker kill after a claim, lease expiry, restart, and four active cards with correct PDFs. One historical replacement PDF is retained and its QR is invalid. A separate load run generated 962 cards. | The kill-and-recovery assertion uses four candidates. |
+| 7 | One hub stops at five of ten sheets and resumes. A second hub replays twice. All ten stored objects, checksums, events and jobs agree. | In the live runner the interruption happens between sheet uploads. A focused test covers a mid-stream interruption. |
+| 10 | Baseline and revised keys, three answer changes plus one drop, pooled-statistics recomputation, one job per sheet per run, API publication, and authenticated history. A regression verifies the comparison across an unpublished draft. | One shift in the runner. |
+
+Marking uses 150 questions, +1 for correct, −0.25 for wrong, zero for blank,
+and +1 for a dropped question. Any accepted answer earns the point.
+Normalization applies the assessment formula and rounds to two decimals.
+Statistics are population statistics over raw marks, weighted by eligible
+sheets. A deviation that rounds to zero uses a unit deviation. The fixture
+rejects an empty cohort.
+
+## Revision-history comparison
+
+A read-only audit of the manual walkthrough candidate found:
+
+| Result revision | Job revision | Answer key | Normalization | Raw / normalized | Visibility |
+| ---: | ---: | ---: | ---: | --- | --- |
+| 1 | 2 | 1 | 2 | 52.50 / 52.50 | Published |
+| 2 | 3 | 2 | 2 | 53.75 / 53.75 | Completed draft |
+| 3 | 4 | 2 | 3 | 53.75 / 53.75 | Published |
+
+The candidate endpoint correctly filters out runs without `publishedAt`,
+so the jump from Revision 1 to 3 is expected. Result numbering follows
+persisted scoring history independently of job numbering. The saved
+Revision 3 explanation predates the fix and cites draft Revision 2.
+For newly generated explanations, the worker compares against the most
+recent published result and uses the latest internal revision for numbering.
+The regression verifies that Revision 3 cites Revision 1 and reports both raw
+and normalized marks changing from 52.50 to 53.75. Existing scoring records
+were preserved.
+
+## Verification and AI use
+
+AI assisted with code, tests, fixture scripts and documentation. Verification
+used the original assessment, code review, TypeScript/Vite builds, automated
+tests, clean-clone Compose runs, real worker termination, browser tests,
+database and object-store inspections, and bounded load samples. Known gaps
+stay in the [assessment checklist](compliance.md). The three-minute
+walkthrough and follow-up should explain the decisions and demonstrate
+worker recovery through the documented interfaces.

@@ -207,8 +207,16 @@ export const scoreVersionedJobIdempotently = async (
       );
     }
 
-    const previous = await tx.scoringResultRevision.findFirst({
+    const latest = await tx.scoringResultRevision.findFirst({
       where: { answerSheetId: job.answerSheetId },
+      orderBy: { revision: "desc" },
+      select: { revision: true },
+    });
+    const previous = await tx.scoringResultRevision.findFirst({
+      where: {
+        answerSheetId: job.answerSheetId,
+        scoringJob: { scoringRun: { is: { publishedAt: { not: null } } } },
+      },
       orderBy: { revision: "desc" },
       select: {
         revision: true,
@@ -216,7 +224,7 @@ export const scoreVersionedJobIdempotently = async (
         normalizedMarks: true,
       },
     });
-    const revision = (previous?.revision ?? 0) + 1;
+    const revision = (latest?.revision ?? 0) + 1;
     const reason = previous
       ? `${job.scoringRun.reason} ${job.answerKeyVersion.revisionSummary} Normalization: ${job.normalizationVersion.reason}. Previous result revision ${previous.revision} was preserved. Raw marks changed from ${previous.rawMarks.toFixed(2)} to ${rawResult.rawMarks.toFixed(2)}; normalized marks changed from ${previous.normalizedMarks.toFixed(2)} to ${normalizedMarks.toFixed(2)}.`
       : `${job.scoringRun.reason} ${job.answerKeyVersion.revisionSummary} Normalization: ${job.normalizationVersion.reason}. Initial result scored with answer-key version ${job.answerKeyVersion.versionNumber} and normalization version ${job.normalizationVersion.versionNumber}.`;

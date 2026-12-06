@@ -1,0 +1,782 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub APIs
+  version: 1.0.0
+  description: |
+    Current local assessment interfaces. Candidate portal, admin and hub tokens
+    are distinct. Paths without a security declaration are public in the local stack.
+    The legacy application and payment routes are for controlled development use.
+    Gateway and department hooks verify HMAC signatures.
+servers:
+  - url: http://localhost:13001
+    description: Candidate service
+paths:
+  /health:
+    get:
+      operationId: health
+      servers:
+        - url: http://localhost:13001
+        - url: http://localhost:13003
+        - url: http://localhost:13004
+        - url: http://notification-worker:3006
+        - url: http://sms-vendor:3005
+        - url: http://whatsapp-vendor:3005
+        - url: http://department:3005
+      responses:
+        '200': { description: "Service is ready" }
+        '503': { description: "Projection database or broker unavailable" }
+  /api/candidates/register:
+    post:
+      operationId: registerCandidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, mobile, dateOfBirth]
+              properties:
+                fullName: { type: string }
+                email: { type: string, format: email }
+                mobile: { type: string }
+                dateOfBirth: { type: string, format: date }
+      responses:
+        '201':
+          description: Candidate data and the one-time admitCardAccessToken
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        required: [id, admitCardAccessToken]
+                        properties:
+                          id: { type: string }
+                          admitCardAccessToken: { type: string }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/candidates/me/photo:
+    put:
+      operationId: updatePhoto
+      security: [{ candidate: [] }]
+      requestBody:
+        required: true
+        content:
+          image/png: { schema: { type: string, format: binary } }
+          image/jpeg: { schema: { type: string, format: binary } }
+      responses:
+        '200': { description: "Photo saved" }
+        '202': { description: "Photo saved and urgent replacement queued" }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { description: "Image exceeds 5 MiB" }
+        '415': { description: "Unsupported image type" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/applications/submit:
+    post:
+      operationId: submitLegacyApplication
+      description: Legacy local endpoint. Prefer the authenticated candidate portal route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Preferences'
+                - type: object
+                  required: [candidateId]
+                  properties:
+                    candidateId: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/Application' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/payments/initiate:
+    post:
+      operationId: initiateLegacyPayment
+      description: Legacy local endpoint. Initiation is idempotent per application.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applicationId]
+              properties:
+                applicationId: { type: string }
+      responses:
+        '201': { description: "Existing or new local payment and gateway order" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/payments/callback:
+    post:
+      operationId: gatewayCallback
+      security: [{ gatewaySignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GatewayCallback' }
+      responses:
+        '200': { description: "Processed or acknowledged duplicate. The body includes duplicate and payment." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/payments/{paymentId}/status:
+    parameters: [{ $ref: '#/components/parameters/Payment' }]
+    get:
+      operationId: getLegacyPaymentStatus
+      description: Local-only status and gateway reconciliation endpoint.
+      responses:
+        '200': { description: "Local payment and reconciled gateway status" }
+        '504': { description: "Gateway timeout with unchanged payment state" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/districts:
+    get:
+      operationId: listDistricts
+      responses:
+        '200':
+          description: Configured district names
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: { type: array, items: { type: string } }
+  /api/portal/features:
+    get:
+      operationId: getPortalFeatures
+      responses:
+        '200':
+          description: Feature flags
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          demoPayments: { type: boolean }
+  /api/portal/candidate/application:
+    get:
+      operationId: getCandidateApplication
+      security: [{ candidate: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: submitCandidateApplication
+      security: [{ candidate: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preferences' }
+      responses:
+        '201': { $ref: '#/components/responses/Application' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/candidate/payment:
+    get:
+      operationId: getCandidatePayment
+      security: [{ candidate: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Payment' }
+        '404': { description: "No payment initiated" }
+        '504': { description: "Gateway timeout with unchanged candidate-owned payment in data" }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: initiateCandidatePayment
+      security: [{ candidate: [] }]
+      responses:
+        '201': { $ref: '#/components/responses/Payment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/candidate/payment/demo:
+    post:
+      operationId: simulateCandidatePayment
+      security: [{ candidate: [] }]
+      description: Available only with ENABLE_DEMO_PAYMENTS. Simulates a pending candidate-owned payment.
+      responses:
+        '200': { $ref: '#/components/responses/Payment' }
+        '404': { description: "Simulation disabled" }
+        '409': { description: "Pending payment required" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/applications/{applicationId}/admit-card/status:
+    parameters: [{ $ref: '#/components/parameters/Application' }]
+    get:
+      operationId: getAdmitCardStatus
+      security: [{ candidate: [] }]
+      responses:
+        '200':
+          description: Current card status and download availability
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          applicationId: { type: string }
+                          status: { enum: [NOT_QUEUED, PENDING, PROCESSING, READY, FAILED, INVALIDATED] }
+                          downloadAvailable: { type: boolean }
+                          version: { type: [integer, 'null'] }
+                          generatedAt: { type: [string, 'null'], format: date-time }
+                          failureReason: { type: [string, 'null'] }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/applications/{applicationId}/admit-card/download:
+    parameters: [{ $ref: '#/components/parameters/Application' }]
+    get:
+      operationId: downloadAdmitCard
+      security: [{ candidate: [] }]
+      responses:
+        '200':
+          description: Active card PDF attachment
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Card is not ready" }
+        '410': { description: "Card is invalidated" }
+        '503': { description: "Storage temporarily unavailable" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admit-cards/verify/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: verifyAdmitCard
+      responses:
+        '200':
+          description: Only validity and the active version are disclosed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          valid: { type: boolean }
+                          version: { type: [integer, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/admin/operations:
+    get:
+      operationId: listExamOperations
+      security: [{ admin: [] }]
+      responses:
+        '200': { description: "Envelope with application, capacity, allocation counts, and newest admitRuns" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/admin/admit-cards/enqueue:
+    post:
+      operationId: enqueueAdmitCards
+      security: [{ admin: [] }]
+      responses:
+        '202': { description: "Envelope with generationRunId and totalJobs" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/portal/admin/sessions:
+    get:
+      operationId: listAdminSessions
+      security: [{ admin: [] }]
+      responses:
+        '200': { description: "Envelope with session/day/shift rows, sheet counts, answer keys, normalization versions and scoring runs" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scanning/batches:
+    post:
+      operationId: submitScanManifest
+      security: [{ hub: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientBatchId, examSessionId, logicalSheetIds]
+              properties:
+                clientBatchId: { type: string }
+                examSessionId: { type: string }
+                logicalSheetIds: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+      responses:
+        '201': { $ref: '#/components/responses/Batch' }
+        '200': { $ref: '#/components/responses/Batch' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scanning/batches/{submissionId}:
+    parameters: [{ $ref: '#/components/parameters/Submission' }]
+    get:
+      operationId: getScanProgress
+      security: [{ hub: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Batch' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scanning/batches/{submissionId}/sheets/{logicalSheetId}:
+    parameters:
+      - $ref: '#/components/parameters/Submission'
+      - { name: logicalSheetId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: uploadSheet
+      security: [{ hub: [] }]
+      parameters:
+        - { name: X-Content-SHA256, in: header, required: true, schema: { type: string, pattern: '^[a-fA-F0-9]{64}$' } }
+        - { name: Content-Length, in: header, required: true, schema: { type: integer, minimum: 1, maximum: 26214400 } }
+      requestBody:
+        required: true
+        content:
+          image/png: { schema: { type: string, format: binary } }
+          image/jpeg: { schema: { type: string, format: binary } }
+          application/octet-stream: { schema: { type: string, format: binary } }
+      responses:
+        '201': { description: "Upload accepted with duplicate false, imageSha256 and progress counts" }
+        '200': { description: "Identical upload replay, duplicate true" }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/results/history:
+    get:
+      operationId: getPublishedCandidateHistory
+      security: [{ candidate: [] }]
+      description: Only published revisions for the authenticated candidate are returned. Revision numbers may have gaps.
+      responses:
+        '200':
+          description: Published candidate revisions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ResultRevision' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/answer-keys:
+    get:
+      operationId: listAnswerKeys
+      security: [{ admin: [] }]
+      parameters:
+        - { name: examSessionId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "Envelope with answer-key versions and questions" }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createAnswerKey
+      security: [{ admin: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examSessionId, revisionReason, questions]
+              properties:
+                examSessionId: { type: string }
+                revisionReason: { type: string }
+                questions:
+                  type: array
+                  minItems: 150
+                  maxItems: 150
+                  items:
+                    type: object
+                    required: [questionNumber, acceptedAnswers, isDropped]
+                    properties:
+                      questionNumber: { type: integer, minimum: 1, maximum: 150 }
+                      acceptedAnswers: { type: array, items: { type: string } }
+                      isDropped: { type: boolean }
+      responses:
+        '201': { description: "New immutable answer-key version and question rows" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/normalizations:
+    post:
+      operationId: createNormalization
+      security: [{ admin: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NormalizationInput' }
+      responses:
+        '201': { description: "New immutable normalization version and shift statistics" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/normalizations/{normalizationVersionId}:
+    parameters:
+      - { name: normalizationVersionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getNormalization
+      security: [{ admin: [] }]
+      responses:
+        '200': { description: "Normalization version and shift statistics" }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/runs:
+    post:
+      operationId: createScoringRun
+      security: [{ admin: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examSessionId, answerKeyVersionId, normalizationVersionId, reason]
+              properties:
+                examSessionId: { type: string }
+                answerKeyVersionId: { type: string }
+                normalizationVersionId: { type: string }
+                reason: { type: string }
+      responses:
+        '202': { $ref: '#/components/responses/Run' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/runs/{runId}:
+    parameters: [{ $ref: '#/components/parameters/Run' }]
+    get:
+      operationId: getScoringRun
+      security: [{ admin: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Run' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/scoring/runs/{runId}/publish:
+    parameters: [{ $ref: '#/components/parameters/Run' }]
+    post:
+      operationId: publishScoringRun
+      security: [{ admin: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Run' }
+        '409': { description: "Incomplete, failed, skipped, stale or changed sheet set" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/exams/{sessionId}/intake:
+    servers: [{ url: http://localhost:13003 }]
+    parameters: [{ $ref: '#/components/parameters/Session' }]
+    get:
+      operationId: getExamIntake
+      responses:
+        '200': { description: "examSessionId, receivedSheets, lastUploadAt" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/evaluation/sessions/{sessionId}/summary:
+    servers: [{ url: http://localhost:13004 }]
+    parameters: [{ $ref: '#/components/parameters/Session' }]
+    get:
+      operationId: getEvaluationSummary
+      responses:
+        '200': { description: "examSessionId, publishedRevisions, publishedRuns, scoredSheets" }
+        default: { $ref: '#/components/responses/Error' }
+  /api/gateway/orders/{orderId}/status:
+    servers: [{ url: http://localhost:13002 }]
+    parameters: [{ $ref: '#/components/parameters/Order' }]
+    get:
+      operationId: getSimulatorGatewayStatus
+      responses:
+        '200': { description: "Gateway order and status PENDING, SUCCEEDED, FAILED or UNKNOWN" }
+    put:
+      operationId: setSimulatorGatewayStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { enum: [PENDING, SUCCEEDED, FAILED, UNKNOWN] }
+                paymentId: { type: string }
+                amountPaisa: { type: integer }
+                gatewayEventId: { type: string }
+                gatewayPaymentId: { type: string }
+      responses:
+        '200': { description: "Updated simulator state" }
+        '400': { description: "Invalid simulator request" }
+  /api/gateway/orders/{orderId}/simulate:
+    servers: [{ url: http://localhost:13002 }]
+    parameters: [{ $ref: '#/components/parameters/Order' }]
+    post:
+      operationId: simulateGatewayCallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId, amountPaisa, eventType]
+              properties:
+                paymentId: { type: string }
+                amountPaisa: { type: integer }
+                eventType: { enum: [PAYMENT_SUCCEEDED, PAYMENT_FAILED] }
+                delayMs: { type: integer, minimum: 0 }
+                deliveries: { type: integer, minimum: 1 }
+                deliveryDelaysMs: { type: array, items: { type: integer, minimum: 0 } }
+      responses:
+        '200': { description: "Callback, delivery responses and optional scheduledDeliveries" }
+        '400': { description: "Invalid simulator request" }
+        '502': { description: "Callback delivery failed" }
+  /api/gateway/orders/{orderId}/fault:
+    servers: [{ url: http://localhost:13002 }]
+    parameters: [{ $ref: '#/components/parameters/Order' }]
+    put:
+      operationId: setGatewayFault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statusDelayMs]
+              properties:
+                statusDelayMs: { type: integer, minimum: 0, maximum: 60000 }
+      responses:
+        '200': { description: "Configured status delay" }
+        '400': { description: "Invalid delay" }
+  /api/gateway/orders/{orderId}/charges:
+    servers: [{ url: http://localhost:13002 }]
+    parameters: [{ $ref: '#/components/parameters/Order' }]
+    get:
+      operationId: getSimulatorCharges
+      responses:
+        '200': { description: "Simulated charges recorded for this order" }
+  /api/gateway/clock/advance:
+    servers: [{ url: 'http://127.0.0.1:{port}', variables: { port: { default: '3002' } } }]
+    post:
+      operationId: advanceGatewayClock
+      description: Enabled by the Scenario 1 simulator harness in manual-clock mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [milliseconds]
+              properties:
+                milliseconds: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: "Virtual clock, due callback responses and remaining deliveries" }
+        '400': { description: "Invalid clock advance" }
+        '404': { description: "Manual mode disabled" }
+  /deliveries:
+    servers: &vendors [{ url: http://sms-vendor:3005 }, { url: http://whatsapp-vendor:3005 }]
+    post:
+      operationId: sendSimulatorMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deliveryId, recipientRef, message]
+              properties:
+                deliveryId: { type: string }
+                recipientRef: { type: string }
+                message: { type: string }
+      responses:
+        '202': { description: "Accepted or an identical replay. A receipt may still be pending or missing." }
+        '400': { description: "Malformed delivery request" }
+        '409': { description: "Delivery ID conflicts with prior content" }
+        '429': { description: "Simulated vendor rate limit" }
+        '503': { description: "Simulated vendor outage" }
+  /deliveries/{id}:
+    servers: *vendors
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSimulatorReceipt
+      responses:
+        '200': { description: "DELIVERED receipt" }
+        '202': { description: "PENDING receipt" }
+        '404': { description: "Missing receipt, including silent drop" }
+  /selections:
+    servers: [{ url: http://department:3005 }]
+    post:
+      operationId: receiveDepartmentSelection
+      security: [{ departmentSignature: [] }]
+      description: Sign the exact raw JSON bytes with HMAC-SHA256 and send the hex digest in X-Department-Signature.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, postId, status]
+              properties:
+                eventId: { type: string }
+                postId: { type: string }
+                status: { enum: [SELECTED, WITHDRAWN] }
+      responses:
+        '200':
+          description: Accepted event or identical replay
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { const: true }
+                  duplicate: { type: boolean }
+        '400': { description: "Invalid event body" }
+        '401': { description: "Invalid or missing signature" }
+        '409': { description: "Event ID reused with different bytes" }
+        '503': { description: "Simulated department outage" }
+components:
+  securitySchemes:
+    candidate: { type: http, scheme: bearer, description: Candidate token issued once at registration }
+    admin: { type: http, scheme: bearer, description: Configured Scenario 10 administrator token }
+    hub: { type: http, scheme: bearer, description: Provisioned scanning hub token }
+    gatewaySignature: { type: apiKey, in: header, name: X-Gateway-Signature }
+    departmentSignature: { type: apiKey, in: header, name: X-Department-Signature }
+  parameters:
+    Application: { name: applicationId, in: path, required: true, schema: { type: string } }
+    Payment: { name: paymentId, in: path, required: true, schema: { type: string } }
+    Run: { name: runId, in: path, required: true, schema: { type: string } }
+    Session: { name: sessionId, in: path, required: true, schema: { type: string } }
+    Submission: { name: submissionId, in: path, required: true, schema: { type: string } }
+    Order: { name: orderId, in: path, required: true, schema: { type: string } }
+  responses:
+    Error: &error
+      description: Request failed. status and data may be included for stateful failures.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { const: false }
+              message: { type: string }
+    Unauthorized: { <<: *error, description: Missing or invalid credential }
+    Conflict: { <<: *error, description: Request conflicts with existing state }
+    NotFound: { <<: *error, description: Resource missing or outside the credential scope }
+    Application:
+      description: Application record, or null for a candidate with no application
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: [object, 'null']
+                    properties:
+                      id: { type: string }
+                      applicationNumber: { type: string }
+                      status: { type: string }
+                      allocation: { type: [object, 'null'] }
+                      payment: { type: [object, 'null'] }
+    Payment:
+      description: Candidate-owned payment
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      status: { enum: [PENDING, SUCCEEDED, FAILED, WAIVED] }
+                      amountPaisa: { type: integer }
+                      currency: { type: string }
+                      paidAt: { type: [string, 'null'], format: date-time }
+                      gatewayStatus: { type: string }
+    Batch:
+      description: Hub-scoped submission progress
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: object
+                    properties:
+                      submissionId: { type: string }
+                      expectedSheetCount: { type: integer }
+                      uploadedSheetCount: { type: integer }
+                      missingSheetIds: { type: array, items: { type: string } }
+                      uploadCompletedAt: { type: [string, 'null'], format: date-time }
+                      queuedScoringJobCount: { type: integer }
+                      duplicateSubmission: { type: boolean }
+    Run:
+      description: Versioned scoring run and progress
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      status: { type: string }
+                      totalJobs: { type: integer }
+                      completedJobs: { type: integer }
+                      failedJobs: { type: integer }
+                      skippedSheets: { type: integer }
+                      queuedJobs: { type: integer }
+                      processingJobs: { type: integer }
+                      publishedAt: { type: [string, 'null'], format: date-time }
+  schemas:
+    Success:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data: {}
+    Preferences:
+      type: object
+      required: [districtPreference1, districtPreference2, districtPreference3, requiresGroundFloor, requiresScribe]
+      properties:
+        districtPreference1: { type: string }
+        districtPreference2: { type: string }
+        districtPreference3: { type: string }
+        requiresGroundFloor: { type: boolean }
+        requiresScribe: { type: boolean }
+    GatewayCallback:
+      type: object
+      required: [gatewayEventId, paymentId, gatewayOrderId, gatewayPaymentId, amountPaisa, eventType]
+      properties:
+        gatewayEventId: { type: string }
+        paymentId: { type: string }
+        gatewayOrderId: { type: string }
+        gatewayPaymentId: { type: string }
+        amountPaisa: { type: integer }
+        eventType: { enum: [PAYMENT_SUCCEEDED, PAYMENT_FAILED] }
+    NormalizationInput:
+      type: object
+      required: [reason, overallMean, overallStandardDeviation, shiftStatistics]
+      properties:
+        reason: { type: string }
+        overallMean: { type: number }
+        overallStandardDeviation: { type: number, exclusiveMinimum: 0 }
+        shiftStatistics:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [examSessionId, shiftMean, shiftStandardDeviation]
+            properties:
+              examSessionId: { type: string }
+              shiftMean: { type: number }
+              shiftStandardDeviation: { type: number, exclusiveMinimum: 0 }
+    ResultRevision:
+      type: object
+      properties:
+        id: { type: string }
+        revision: { type: integer }
+        rawMarks: { type: string, description: Decimal string }
+        normalizedMarks: { type: string, description: Decimal string }
+        wrongAnswerCount: { type: integer }
+        blankAnswerCount: { type: integer }
+        reason: { type: string }
+        sourceImageSha256: { type: string }
+        createdAt: { type: string, format: date-time }
+        answerSheet:
+          type: object
+          properties:
+            logicalSheetId: { type: string }
+        answerKeyVersion: &versionReference
+          type: object
+          properties:
+            versionNumber: { type: integer }
+        normalizationVersion: *versionReference

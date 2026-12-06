@@ -1,0 +1,19 @@
+name: parikshahub-load
+
+services:
+  candidate-service:
+    ports: !override ["127.0.0.1:23001:3001"]
+    environment:
+      PUBLIC_API_BASE_URL: http://localhost:23001
+  payment-gateway:
+    ports: !override ["127.0.0.1:23002:3002"]
+  exam-service:
+    ports: !override ["127.0.0.1:23003:3003"]
+  evaluation-service:
+    ports: !override ["127.0.0.1:23004:3004"]
+  frontend:
+    ports: !override ["127.0.0.1:24173:4173"]
+  scenario-runner:
+    environment:
+      LOAD_TEST_ISOLATED: "1"
+      SCENARIO10_ADMIN_TOKEN: ${PH_SCORING_ADMIN_TOKEN:-}

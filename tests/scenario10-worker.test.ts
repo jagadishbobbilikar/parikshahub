@@ -51,7 +51,7 @@ const makeScoringTransaction = (previousResult: unknown = null) => {
       imageSha256: message.imageSha256,
       objectKey: message.objectKey,
       candidateId: "candidate-1",
-      answers: { "1": "C", "2": "A" },
+      answers: { "1": "C", "2": "A" } as Record<string, string>,
     },
     answerKeyVersion: {
       id: message.answerKeyVersionId,
@@ -220,5 +220,47 @@ describe("Scenario 10 scoring worker", () => {
         ),
       })
     );
+  });
+
+  it("numbers the next result after the draft and explains the change from the last published result", async () => {
+    const baseline = { revision: 1, rawMarks: 52.50, normalizedMarks: 52.50 };
+    const draft = { revision: 2, rawMarks: 53.75, normalizedMarks: 53.75 };
+    const state = makeScoringTransaction(draft);
+    const nextMessage = { ...message, scoringJobRevision: 4, scoringJobId: "job-4" };
+    state.job.id = nextMessage.scoringJobId;
+    state.job.revision = nextMessage.scoringJobRevision;
+    state.job.answerSheet.answers = {
+      ...Object.fromEntries(Array.from({ length: 53 }, (_, index) => [String(index + 4), "A"])),
+      "2": "A",
+    };
+    state.job.normalizationVersion.overallMean = 53.75;
+    state.job.normalizationVersion.overallStandardDeviation = 1;
+    state.job.normalizationVersion.shiftStatistics[0].shiftMean = 53.75;
+
+    state.tx.scoringResultRevision.findFirst.mockResolvedValueOnce(draft).mockResolvedValueOnce(baseline);
+    mockDatabase.$transaction.mockImplementation(async callback => callback(state.tx));
+
+    await expect(scoreVersionedJobIdempotently(nextMessage)).resolves.toBe("scored");
+    expect(state.tx.scoringResultRevision.findFirst).toHaveBeenNthCalledWith(1, {
+      where: { answerSheetId: message.answerSheetId },
+      orderBy: { revision: "desc" },
+      select: { revision: true },
+    });
+    expect(state.tx.scoringResultRevision.findFirst).toHaveBeenNthCalledWith(2, {
+      where: {
+        answerSheetId: message.answerSheetId,
+        scoringJob: { scoringRun: { is: { publishedAt: { not: null } } } },
+      },
+      orderBy: { revision: "desc" },
+      select: { revision: true, rawMarks: true, normalizedMarks: true },
+    });
+    expect(state.createdResults).toEqual([expect.objectContaining({
+      revision: 3,
+      rawMarks: "53.75",
+      normalizedMarks: "53.75",
+      reason: expect.stringContaining(
+        "Previous result revision 1 was preserved. Raw marks changed from 52.50 to 53.75; normalized marks changed from 52.50 to 53.75."
+      ),
+    })]);
   });
 });

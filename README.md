@@ -25,19 +25,37 @@ Full Stack take-home assessment.
 - Admit Card Generation
 - Answer Sheet Processing
 - Evaluation and Normalization
-- Answer Key Objections
 - Result Publication
 - Notifications
 
 ## Project Status
 
-Under Development.
+The local platform implements the five mandatory assessment workflows at
+fixture scale. Full-scale allocation and admit-card recovery at 900,000
+candidates remain unverified.
+
+| Submission item | Location |
+| --- | --- |
+| Public repository | [ParikshaHub on GitHub](https://github.com/jagadishbobbilikar/parikshahub) |
+| Deployment for review | Local execution and a walkthrough video per the candidate's email clarification from Algohire |
+| Walkthrough video, up to three minutes | Link pending |
+
+## Documentation
+
+- [Solution and scenario evidence](docs/solution.md)
+- [HTTP API specification](docs/openapi.yaml)
+- [Events and queues](docs/events.md)
+- [Operations guide](docs/operations.md)
+- [Measured load-test results](docs/load-test.md)
+- [Assessment compliance checklist](docs/compliance.md)
 
 ## Start with Docker Compose
 
-From the repository root:
+From a fresh clone with Docker and Docker Compose installed:
 
 ```powershell
+git clone --branch master https://github.com/jagadishbobbilikar/parikshahub.git
+cd parikshahub
 docker compose up -d --build --wait
 ```
 
@@ -78,6 +96,20 @@ docker compose run --rm allocation-worker
 docker compose stop
 ```
 
+Run the full automated test suite in the built image. The unit gateway test
+expects the localhost callback URL. The override is scoped to this test
+container and does not change the running gateway.
+
+```powershell
+docker compose run --rm --no-deps -e PAYMENT_GATEWAY_CALLBACK_URL=http://localhost:3001/api/payments/callback --entrypoint npm scenario-runner test
+```
+
+To add workers during a local run:
+
+```powershell
+docker compose up -d --scale admit-card-worker=2 --scale scoring-worker=2 --scale notification-worker=2
+```
+
 The runner launches its test APIs inside its container and uses the
 containerized data stores and broker. The allocation worker is a one-shot
 job. The scanning simulator is available as an on-demand Compose service
@@ -103,6 +135,81 @@ Set `CANDIDATE_API_URL` in the shell when the backend address differs.
 The candidate and administrator tokens are stored in the current browser
 tab's session storage until sign-out. There is no password-based recovery
 for a lost candidate token.
+
+For a local reviewer, register a synthetic candidate in the portal and
+retain the issued token. Set a private `PH_SCORING_ADMIN_TOKEN` in the
+shell before starting Compose to enable the administrator role. The
+manual walkthrough provisions a hub and explains how to capture its
+token. Use the local role instructions for the walkthrough.
+
+### Manual walkthrough using an existing paid application
+
+Use the running Compose stack and the candidate token issued at registration.
+The application must be submitted and paid or validly waived. The setup
+command adds six seats each for Mahabubnagar, Medchal, and Hyderabad in a
+dedicated exam slot, including ground-floor, scribe, and combined seats. It
+uses the application's stored district spelling because allocation matches
+district names exactly. Repeat setup to confirm the same configuration.
+
+```powershell
+# For a container built before this command was added. A new image already contains it.
+docker compose -p parikshahub-platform cp tools/demo-walkthrough.ts candidate-service:/app/tools/demo-walkthrough.ts
+
+docker compose -p parikshahub-platform exec -T candidate-service node --import tsx tools/demo-walkthrough.ts setup
+docker compose -p parikshahub-platform run --rm --no-deps allocation-worker
+docker compose -p parikshahub-platform exec -T candidate-service node --import tsx tools/demo-walkthrough.ts status
+```
+
+If there is more than one eligible application, append the target application
+ID to each walkthrough command. Use the same application throughout. Keep the
+configured administrator token stable, since the command derives its
+walkthrough hub token from it. The one-shot allocation worker evaluates all
+eligible applications in the running stack.
+
+1. At [the portal](http://localhost:14173), open **Application** and click
+   **Refresh application** to show the district, centre, day, shift, and seat.
+   Open **Payment** to show the completed fee.
+2. Open **Admit card** and upload a portrait if the candidate has none.
+   In **Administration**, sign in with the configured operator token and
+   click **Queue admit cards**. Refresh operations until the run completes.
+   Return to **Admit card**, refresh its status, and click **Download PDF**.
+
+   ```powershell
+   $AdminToken = (docker compose -p parikshahub-platform exec -T candidate-service printenv SCENARIO10_ADMIN_TOKEN).Trim()
+   Set-Clipboard -Value $AdminToken
+   ```
+
+3. Upload the walkthrough fixture using the command below. It uses the real
+   scanning API, verifies the stored checksum and attaches synthetic answer
+   responses to the existing candidate's uploaded sheet. Repeating the
+   command reuses the same batch. To show progress in **Scanning hub**, enter
+   the returned submission ID and the privately captured hub token.
+
+   ```powershell
+   docker compose -p parikshahub-platform exec -T candidate-service node --import tsx tools/demo-walkthrough.ts scan
+   $HubToken = (docker compose -p parikshahub-platform exec -T candidate-service node --import tsx tools/demo-walkthrough.ts hub-token).Trim()
+   Set-Clipboard -Value $HubToken
+   ```
+
+4. In **Scoring**, select the day and shift printed by setup. Choose
+   **Walkthrough initial key** and **Walkthrough initial normalization**.
+   Enter a reason, queue the run, refresh until complete, then click
+   **Publish results** and confirm. Candidate **Results** should show
+   **52.50** raw and normalized marks.
+5. Prepare the revised inputs only after publishing the baseline:
+
+   ```powershell
+   docker compose -p parikshahub-platform exec -T candidate-service node --import tsx tools/demo-walkthrough.ts revise
+   ```
+
+   Refresh sessions in **Scoring**, explicitly select the **Walkthrough
+   revised key** and **Walkthrough revised normalization**, enter a new
+   reason, and queue, refresh, and publish the revised run. Candidate
+   **Results** should show both published versions and their reasons, with
+   the revised raw and normalized marks at **53.75**. The revised key
+   changes questions 1–3 and drops question 4. This example has one
+   candidate in one shift, so the unit-deviation fallback gives normalized
+   marks equal to raw marks.
 
 ### Service ownership and event flow
 
@@ -169,6 +276,47 @@ resumes it, and verifies the completed batch twice. Scenario 10 reuses its
 dedicated session and published runs. Scenarios 7 and 10 each reserve an
 unused exam-session slot on their first run. The main database schema is not
 migrated by the runner.
+
+## Load testing
+
+The load override uses a separate Compose project, volumes, broker, storage,
+and loopback ports 23001–23004 and 24173. Run these commands in a separate
+terminal. Keep the command's explicit project name if the walkthrough
+stack is running.
+
+```powershell
+$LoadCompose = @("-p", "parikshahub-load", "-f", "compose.yaml", "-f", "infrastructure/compose.load.yaml")
+$env:PH_SCORING_ADMIN_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+docker compose @LoadCompose up -d --build --wait
+
+function Invoke-LoadTool {
+  docker compose @LoadCompose run --rm --no-deps --entrypoint node scenario-runner --import tsx @args
+}
+
+Invoke-LoadTool tools/load/seed.ts --candidates 1000
+Invoke-LoadTool tools/load/results.ts --candidates 1000 --requests 2500 --concurrency 32
+Invoke-LoadTool tools/load/operations.ts allocation
+Invoke-LoadTool tools/load/operations.ts admit
+Invoke-LoadTool tools/load/operations.ts scanning --sheets 100 --concurrency 8
+
+Invoke-LoadTool tools/load/seed.ts --candidates 10000
+Invoke-LoadTool tools/load/results.ts --candidates 10000 --requests 2500 --concurrency 96
+Invoke-LoadTool tools/load/seed.ts --candidates 50000
+Invoke-LoadTool tools/load/results.ts --candidates 50000 --requests 2500 --concurrency 96
+Invoke-LoadTool tools/load/seed.ts --candidates 90000
+Invoke-LoadTool tools/load/results.ts --candidates 90000 --requests 2500 --concurrency 96
+
+docker stats --no-stream parikshahub-load-candidate-service-1 parikshahub-load-postgres-1
+docker compose @LoadCompose stop
+```
+
+The generator extends the same synthetic cohort in batches. Run the
+allocation and PDF workloads before expanding beyond 1,000 candidates.
+Those workloads time new work, so use a fresh isolated project for a clean
+worker rerun. The live scan sample requires an unused exam session. Result
+lookup fixtures are prepublished database rows with synthetic provenance.
+The separate live upload and scoring workload verifies real stored objects
+and worker-generated results. See [measured load-test results](docs/load-test.md).
 
 ## Scenario 1: Payment Timeout and Duplicate Callback
 
